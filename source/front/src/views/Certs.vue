@@ -322,6 +322,14 @@
         </el-descriptions-item>
         <el-descriptions-item label="用途说明" :span="2">{{ detail?.description || '无' }}</el-descriptions-item>
       </el-descriptions>
+
+      <div v-if="detail?.certPem" class="cert-pem-block">
+        <div class="cert-pem-head">
+          <span>证书（PEM）</span>
+          <el-button link size="small" type="primary" @click="copyCertPem">复制证书</el-button>
+        </div>
+        <pre class="cert-pem-body">{{ detail.certPem }}</pre>
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -335,6 +343,7 @@ import {
   downloadCertZip,
   downloadKeyPem,
   exportCertP12,
+  getCert,
   listCompaniesCached,
   listFlowCandidates,
   pageCerts,
@@ -405,9 +414,26 @@ function statusTag(s) {
   return {VALID: 'success', REVOKED: 'danger', FROZEN: 'warning', EXPIRED: 'info'}[s] || ''
 }
 
-function onRowDetail(row) {
+async function onRowDetail(row) {
   detail.value = row
   detailVisible.value = true
+  // 列表行不带证书本体，详情接口补拉 certPem 用于展示/复制；失败时仍以列表字段兜底
+  try {
+    const res = await getCert(row.id)
+    detail.value = res.data
+  } catch (e) {
+    // 忽略：详情字段已由列表行兜底，证书 PEM 缺省不影响其余展示
+  }
+}
+
+async function copyCertPem() {
+  const pem = detail.value?.certPem || ''
+  try {
+    await navigator.clipboard.writeText(pem)
+    ElMessage.success('已复制证书 PEM')
+  } catch (e) {
+    ElMessage.warning('复制失败，请手动选中文本复制')
+  }
 }
 
 // 该公司的二级CA：主列表不铺开，点根CA行的「二级CA」按公司取（含已过期/被接管的，便于看历史）
@@ -851,5 +877,34 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 0 4px;
+}
+
+.cert-pem-block {
+  margin-top: 16px;
+}
+
+.cert-pem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--his-title);
+}
+
+.cert-pem-body {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: #f7f9fb;
+  border: 1px solid var(--his-card-border);
+  border-radius: 6px;
+  padding: 12px;
+  font-family: Consolas, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #1f2d3d;
 }
 </style>

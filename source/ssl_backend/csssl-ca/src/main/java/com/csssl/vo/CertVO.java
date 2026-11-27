@@ -38,6 +38,8 @@ public class CertVO {
     private String createdByName;
     /** 私钥是否在 CA 侧保险库（在线签发=true 可下载/导P12；CSR/公钥直签=false 私钥由申请方自持） */
     private Boolean keyHeld;
+    /** 叶子证书 PEM（BEGIN CERTIFICATE 单段）；仅详情接口回填，列表不带，避免撑大分页响应 */
+    private String certPem;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 

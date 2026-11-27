@@ -169,6 +169,8 @@ public class CertService {
     public CertVO detailVisible(Long id, String operatorCompany) {
         CaCert row = findById(id);
         CertVO vo = CertVO.from(row);
+        // 证书本体仅在详情带出；列表 page 走 from() 不填此字段，避免大段 PEM 撑大分页响应
+        vo.setCertPem(row.getCertPem());
         enrich(List.of(vo));
         return vo;
     }
