@@ -22,6 +22,15 @@ public class CaCompany extends AuditColumns {
      */
     public static final String LEGACY_NAMESPACE = "default";
 
+    /** 外部机构标识前缀：对端机构档案（如国家医保平台），只作证书台账归属，没有根CA/密钥域 */
+    public static final String EXTERNAL_PREFIX = "EXT-";
+
+    /** 机构类型：本院公司域（建独立根CA） */
+    public static final String ORG_HOSPITAL = "HOSPITAL";
+
+    /** 机构类型：外部机构（仅台账归属） */
+    public static final String ORG_EXTERNAL = "EXTERNAL";
+
 
     @TableId(type = IdType.ASSIGN_ID)
     @JsonSerialize(using = ToStringSerializer.class)
@@ -51,6 +60,11 @@ public class CaCompany extends AuditColumns {
      * 状态：ACTIVE-启用 SUSPENDED-暂停 CLOSED-关闭
      */
     private String status;
+
+    /**
+     * 机构类型：HOSPITAL-本院公司域（建根CA+SUB_CA+份额） EXTERNAL-外部对端机构（仅台账归属，不建根CA）
+     */
+    private String orgType;
 
     /**
      * 联系人姓名

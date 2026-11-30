@@ -19,6 +19,10 @@ public class CertVO {
     private String companyUscc;
     /** 公司中文名（展示用，后端填充；存量 default 域无归属时为 null） */
     private String companyName;
+    /** 归属单位（院内=公司名；外部对端=对方机构名，如国家医疗保障信息平台） */
+    private String ownerName;
+    /** 证书来源：ISSUED-本院签发 IMPORTED-外部导入 */
+    private String certSource;
     private String serialHex;
     private String subjectCn;
     private String certType;
@@ -34,6 +38,8 @@ public class CertVO {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime revokedAt;
     private String description;
+    /** 员工编号（主体 DN 的 OU，人员签名证书的身份锚点；仅详情接口回填，CA/外部导入证书为 null） */
+    private String employeeNo;
     /** 签发人中文姓名（业务表姓名快照；未登录的系统签发为「系统」） */
     private String createdByName;
     /** 私钥是否在 CA 侧保险库（在线签发=true 可下载/导P12；CSR/公钥直签=false 私钥由申请方自持） */
@@ -47,6 +53,8 @@ public class CertVO {
         CertVO vo = new CertVO();
         vo.setId(c.getId());
         vo.setCompanyUscc(c.getCompanyUscc());
+        vo.setOwnerName(c.getOwnerName());
+        vo.setCertSource(c.getCertSource());
         vo.setSerialHex(c.getSerialHex());
         vo.setSubjectCn(c.getSubjectCn());
         vo.setCertType(c.getCertType());

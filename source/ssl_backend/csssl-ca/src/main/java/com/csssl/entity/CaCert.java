@@ -29,6 +29,17 @@ public class CaCert extends AuditColumns {
     private String companyUscc;
 
     /**
+     * 归属单位（展示口径）：院内证书=公司中文名；外部对端证书=对方机构名（如国家医疗保障信息平台）。
+     * 与 companyUscc 分开，外部证书不挂公司域、不参与本公司密钥/CRL 管理。
+     */
+    private String ownerName;
+
+    /**
+     * 证书来源：ISSUED-本院签发 IMPORTED-外部导入（对端信任锚/平台证书，仅入台账）
+     */
+    private String certSource;
+
+    /**
      * 所属系统（每系统一张专属二级CA；ROOT 为 NULL，SUB_CA 与签发证书行都填所属系统名=证书主体 O）
      */
     private String systemName;

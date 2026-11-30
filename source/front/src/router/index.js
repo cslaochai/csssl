@@ -168,8 +168,8 @@ const routes = [
         path: 'workflow-designer/:id?',
         name: 'workflow-designer',
         component: () => import('@/views/WorkflowDesigner.vue'),
-        // 流程设计器：Warm-Flow 拖拽式编辑器，仅系统管理员和安全管理员可用；
-        // 从「流程管理」操作列点击「编辑」跳转进来，隐藏在左侧菜单
+        // 流程设计器：安全管理员可编排（workflow:edit）；系统管理员只能只读巡检，
+        // 保存/发布/删除按钮与节点面板均不渲染。从「流程管理」操作列「编辑」跳转进来，隐藏在左侧菜单
         meta: {
           title: '流程设计器',
           roles: ['ADMIN', 'SECURITY_ADMIN'],

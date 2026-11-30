@@ -126,7 +126,8 @@ public class CompanyService {
     }
 
     /**
-     * 校验公司存在且 ACTIVE（根CA管理写操作前置；default 域存量语义不受公司表约束）
+     * 校验公司存在且 ACTIVE（根CA管理写操作前置；default 域存量语义不受公司表约束）。
+     * 外部机构域（国家医保平台这类对端）同样有自己的根CA与 SUB_CA，按同一套生命周期规则放行。
      */
     public void requireActive(String companyUscc) {
         CaCompany company = get(companyUscc);

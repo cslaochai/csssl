@@ -138,19 +138,24 @@ public class CertService {
     /**
      * 分页查询证书列表（companyScope 非空=仅该公司；null=跨公司全量），出参带中文展示字段与 keyHeld
      */
-    public Page<CertVO> page(long pageNo, long pageSize, String certType, String status, String keyword, String companyScope) {
+    public Page<CertVO> page(long pageNo, long pageSize, String certType, String status, String keyword,
+                             String companyScope, Integer expiringDays, Boolean leafOnly) {
         LambdaQueryWrapper<CaCert> qw = new LambdaQueryWrapper<>();
         if (companyScope != null && !companyScope.isBlank()) {
             qw.eq(CaCert::getCompanyUscc, companyScope);
         }
-        if (certType != null && !certType.isBlank()) {
+        if (leafOnly != null && leafOnly) {
+            // 只要叶子证书（终端证书视角）
+            qw.in(CaCert::getCertType, "SERVER", "CLIENT");
+        } else if (certType != null && !certType.isBlank()) {
             qw.eq(CaCert::getCertType, certType);
-        } else {
-            // 二级CA 属签发基础设施，不在主列表与根CA/终端证书混排：由根CA行的「二级CA」入口按公司查，
-            // 或显式选 类型=二级CA 时才返回
-            qw.ne(CaCert::getCertType, CaService.TYPE_SUB_CA);
         }
-        if (status != null && !status.isBlank()) {
+        // 不传类型 = 全部证书（根CA、二级CA、终端证书一起看，台账口径）
+        if (expiringDays != null && expiringDays > 0) {
+            // 临期口径：仅有效证书、到期日落在 N 天内；优先于 status（两者同时传时以临期为准）
+            qw.eq(CaCert::getStatus, "VALID");
+            qw.le(CaCert::getValidTo, LocalDateTime.now().plusDays(expiringDays));
+        } else if (status != null && !status.isBlank()) {
             qw.eq(CaCert::getStatus, status);
         }
         if (keyword != null && !keyword.isBlank()) {
@@ -171,8 +176,35 @@ public class CertService {
         CertVO vo = CertVO.from(row);
         // 证书本体仅在详情带出；列表 page 走 from() 不填此字段，避免大段 PEM 撑大分页响应
         vo.setCertPem(row.getCertPem());
+        vo.setEmployeeNo(employeeNoOf(row.getCertPem(), row.getCertType(), row.getCertSource()));
         enrich(List.of(vo));
         return vo;
+    }
+
+    /**
+     * 从证书主体 DN 提取 OU（员工编号）：人员签名证书把 HIS 工号锚在 OU=，重名人员靠它区分；
+     * CA 证书（根/二级CA）与外部导入证书主体不带工号，返回 null。
+     */
+    private static String employeeNoOf(String certPem, String certType, String certSource) {
+        if (certPem == null || certPem.isBlank() || "IMPORTED".equals(certSource)
+                || CaService.TYPE_ROOT.equals(certType) || CaService.TYPE_SUB_CA.equals(certType)) {
+            return null;
+        }
+        try {
+            X509Certificate cert = PemUtil.parseCert(certPem);
+            X500Name name = X500Name.getInstance(cert.getSubjectX500Principal().getEncoded());
+            for (RDN rdn : name.getRDNs()) {
+                for (AttributeTypeAndValue tv : rdn.getTypesAndValues()) {
+                    if (BCStyle.OU.equals(tv.getType())) {
+                        return tv.getValue().toString();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // 主体解析失败不影响详情其他字段，工号留空即可
+            log.warn("[证书详情] 解析员工编号(OU)失败：{}", e.getMessage());
+        }
+        return null;
     }
 
     /**
@@ -192,7 +224,12 @@ public class CertService {
             vo.setCompanyName(companyNames.get(vo.getCompanyUscc()));
             String rowCompany = vo.getCompanyUscc() == null || vo.getCompanyUscc().isBlank()
                     ? "default" : vo.getCompanyUscc();
-            vo.setKeyHeld(caService.issuedKeyExists(rowCompany, vo.getSerialHex()));
+            // 外部机构域（EXT-*）没有本地保险库，私钥不在本院，绝不能去解析它的 vault（会建空目录/主密钥）
+            if (rowCompany.startsWith(CaCompany.EXTERNAL_PREFIX)) {
+                vo.setKeyHeld(false);
+            } else {
+                vo.setKeyHeld(caService.issuedKeyExists(rowCompany, vo.getSerialHex()));
+            }
         }
     }
 

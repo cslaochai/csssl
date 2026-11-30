@@ -124,14 +124,14 @@
 
     <!-- 处理弹框：按 bizType 渲染完整业务上下文 + 就地动作 -->
     <el-dialog
-        v-model="drawerVisible"
-        :title="drawerTitle"
+        v-model="detailVisible"
+        :title="detailTitle"
         width="960px"
         top="5vh"
         :close-on-press-escape="true"
         destroy-on-close
     >
-      <div v-loading="detailLoading" class="drawer-body">
+      <div v-loading="detailLoading" class="detail-body">
         <template v-if="data">
           <!-- 当前环节提示 -->
           <el-alert
@@ -509,8 +509,8 @@ const BIZ_TAGS = {
 function bizLabel(t) { return BIZ_LABELS[t] || t }
 function bizTag(t) { return BIZ_TAGS[t] || 'info' }
 
-// ============ 抽屉 ============
-const drawerVisible = ref(false)
+// ============ 详情弹窗 ============
+const detailVisible = ref(false)
 const detailLoading = ref(false)
 const data = ref(null)
 const diagram = ref(null)
@@ -519,7 +519,7 @@ const actionComment = ref('')
 const myShare = ref(null)
 const executeShares = ref([])
 
-const drawerTitle = computed(() => {
+const detailTitle = computed(() => {
   if (!data.value) return '待办处理'
   return `${data.value.bizTypeName || '待办'} · ${data.value.row?.bizNo || ''}`
 })
@@ -589,7 +589,7 @@ function trailType(t) {
 }
 
 async function openDetail(rowItem) {
-  drawerVisible.value = true
+  detailVisible.value = true
   detailLoading.value = true
   data.value = null
   diagram.value = null
@@ -625,7 +625,7 @@ async function openDetail(rowItem) {
 /** 操作成功后：刷新看板列表并关闭弹窗（动作已完成，留在弹窗里没有意义） */
 async function afterAction() {
   await load()
-  drawerVisible.value = false
+  detailVisible.value = false
 }
 
 // ============ 各动作 ============
@@ -893,7 +893,7 @@ onMounted(load)
 }
 .tab-badge { transform: translateY(-1px); }
 
-.drawer-body {
+.detail-body {
   padding-bottom: 24px;
   max-height: 75vh;
   overflow-y: auto;

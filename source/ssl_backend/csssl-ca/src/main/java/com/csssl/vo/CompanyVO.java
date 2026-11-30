@@ -41,6 +41,11 @@ public class CompanyVO {
     private String status;
 
     /**
+     * 机构类型：HOSPITAL-本院公司域 EXTERNAL-外部对端机构（如国家医保平台，同样建独立根CA）
+     */
+    private String orgType;
+
+    /**
      * 联系人姓名
      */
     private String contact;
@@ -135,6 +140,7 @@ public class CompanyVO {
         vo.setSubjectO(company.getSubjectO());
         vo.setAlgorithm(company.getAlgorithm());
         vo.setStatus(company.getStatus());
+        vo.setOrgType(company.getOrgType());
         vo.setContact(company.getContact());
         vo.setContactPhone(company.getContactPhone());
         vo.setDescription(company.getDescription());

@@ -18,7 +18,7 @@
       <el-button style="margin-left:8px" @click="refresh">搜索</el-button>
       <el-button style="margin-left:8px" @click="keyword='';refresh">重置</el-button>
 
-      <div style="margin-left:auto">
+      <div v-if="canEdit" style="margin-left:auto">
         <el-button type="primary" @click="create">
           <el-icon style="margin-right:4px">
             <Plus/>
@@ -47,9 +47,8 @@
       <el-table-column prop="updateTime" label="更新时间" min-width="150">
         <template #default="{ row }">{{ row.updateTime }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="260" fixed="right" align="center">
+      <el-table-column v-if="canEdit" label="操作" width="260" fixed="right" align="center">
         <template #default="{ row }">
-          <template v-if="canEdit">
           <el-button size="small" link type="primary" @click="edit(row)">编辑</el-button>
           <el-button
               v-if="row.isPublish === 1"
@@ -77,7 +76,6 @@
               @click="remove(row)"
           >删除
           </el-button>
-          </template>
         </template>
       </el-table-column>
     </el-table>

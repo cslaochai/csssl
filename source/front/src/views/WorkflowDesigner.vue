@@ -9,16 +9,17 @@
       <el-divider direction="vertical" />
 
       <el-tag v-if="loadingDef">载入中…</el-tag>
-      <el-input v-model="def.flowName" placeholder="流程名称" style="width:170px" size="small" :disabled="loadingDef" />
+      <el-input v-model="def.flowName" placeholder="流程名称" style="width:170px" size="small" :disabled="loadingDef || !canEdit" />
       <el-input
         v-model="def.flowCode"
         placeholder="流程编码(唯一)"
         style="width:170px;margin-left:8px"
         size="small"
-        :disabled="!!def.id || loadingDef"
+        :disabled="!!def.id || loadingDef || !canEdit"
       />
-      <el-input v-model="def.category" placeholder="分类" style="width:120px;margin-left:8px" size="small" :disabled="loadingDef" />
+      <el-input v-model="def.category" placeholder="分类" style="width:120px;margin-left:8px" size="small" :disabled="loadingDef || !canEdit" />
 
+      <el-tag v-if="!canEdit" type="info" style="margin-left:16px">只读巡检</el-tag>
       <el-tag v-if="def.isPublish === 1" type="success" style="margin-left:16px">已发布</el-tag>
       <el-tag v-else-if="def.id" type="warning" style="margin-left:16px">草稿</el-tag>
       <el-tag v-else type="info" style="margin-left:16px">新建</el-tag>
@@ -27,27 +28,28 @@
         <el-button v-if="nodes.length > 1" size="small" @click="autoLayout">
           <el-icon style="margin-right:4px"><MagicStick /></el-icon>一键美化
         </el-button>
-        <el-button size="small" @click="saveDraft" :loading="saving">保存草稿</el-button>
-        <el-button size="small" type="success" :loading="publishing" @click="publish">发布</el-button>
+        <el-button v-if="canEdit" size="small" @click="saveDraft" :loading="saving">保存草稿</el-button>
+        <el-button v-if="canEdit" size="small" type="success" :loading="publishing" @click="publish">发布</el-button>
       </div>
     </div>
 
     <div class="wf-body">
       <!-- 左侧节点面板 -->
       <div class="wf-panel wf-panel-left">
-        <div class="panel-title">拖拽节点到画布</div>
-        <div
-          v-for="n in nodePalette"
-          :key="n.type"
-          class="palette-item"
-          draggable="true"
-          @dragstart="onDragStart($event, n)"
-        >
-          <span class="palette-icon" :style="{ color: n.color }">{{ n.icon }}</span>
-          <span class="palette-label">{{ n.label }}</span>
-        </div>
-
-        <el-divider style="margin:12px 0" />
+        <template v-if="canEdit">
+          <div class="panel-title">拖拽节点到画布</div>
+          <div
+            v-for="n in nodePalette"
+            :key="n.type"
+            class="palette-item"
+            draggable="true"
+            @dragstart="onDragStart($event, n)"
+          >
+            <span class="palette-icon" :style="{ color: n.color }">{{ n.icon }}</span>
+            <span class="palette-label">{{ n.label }}</span>
+          </div>
+          <el-divider style="margin:12px 0" />
+        </template>
         <div class="panel-title">角色权限标识</div>
         <div v-for="r in rolePalette" :key="r.code" class="role-chip">
           <code>role:{{ r.code }}</code>
@@ -170,7 +172,7 @@
 </template>
 
 <script setup>
-import { ref, markRaw, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, markRaw, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -180,6 +182,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, MagicStick } from '@element-plus/icons-vue'
 import CustomNode from './CustomNode.vue'
 import { queryDesign, saveDef, saveAndPublishDef, listAssignableUsers } from '@/api/workflow'
+import { hasPerm } from '@/lib/perm'
 import { listRoles } from '@/api/system'
 
 // Vue Flow 必需样式，缺失会导致节点无法定位/拖动
@@ -214,6 +217,9 @@ const rolePalette = ref([])
 const route = useRoute()
 const router = useRouter()
 
+// 编排权归安全管理员（workflow:edit）；系统管理员等只读角色可进来看结构，但不能改不能存
+const canEdit = computed(() => hasPerm('workflow:edit'))
+
 const def = ref({ flowCode: '', flowName: '', category: '', version: '1', id: null, isPublish: 0 })
 const nodes = ref([])
 const edges = ref([])
@@ -233,6 +239,7 @@ const editingEdge = ref({})
 let dragged = null
 
 function onDragStart(e, item) {
+  if (!canEdit.value) return
   dragged = item
   e.dataTransfer.effectAllowed = 'move'
   // Firefox 要求必须写入数据才允许拖拽
@@ -240,7 +247,7 @@ function onDragStart(e, item) {
 }
 
 function onDrop(e) {
-  if (!dragged) return
+  if (!dragged || !canEdit.value) return
   const flowPos = screenToFlowCoordinate({ x: e.clientX, y: e.clientY })
   const existing = new Set(nodes.value.map(n => n.id))
   let code = String(Date.now() % 100000)
@@ -578,6 +585,7 @@ async function persistDraft() {
 }
 
 async function saveDraft() {
+  if (!canEdit.value) return
   if (!validateForSave()) return
   saving.value = true
   try {
@@ -590,6 +598,7 @@ async function saveDraft() {
 }
 
 async function publish() {
+  if (!canEdit.value) return
   if (!validateForSave()) return
   publishing.value = true
   try {

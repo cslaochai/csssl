@@ -56,7 +56,8 @@ public class CertController {
         // 公司用户锁本公司（显式传别公司 403）；全局用户不传=null=跨公司全量只读
         String scope = query.getCompanyUscc();
         return Result.success("查询成功", certService.page(query.getPageNo(), query.getPageSize(),
-                query.getCertType(), query.getStatus(), query.getKeyword(), scope));
+                query.getCertType(), query.getStatus(), query.getKeyword(), scope,
+                query.getExpiringDays(), query.getLeafOnly()));
     }
 
     /**

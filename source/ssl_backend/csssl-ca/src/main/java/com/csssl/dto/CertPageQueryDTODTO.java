@@ -30,4 +30,14 @@ public class CertPageQueryDTODTO extends PageParam {
      * 公司数据域过滤
      */
     private String companyUscc;
+
+    /**
+     * 到期筛选：只返回「有效且到期日落在 N 天内」的证书（N>0 生效，优先于 status）
+     */
+    private Integer expiringDays;
+
+    /**
+     * 只看叶子证书（CLIENT/SERVER）：终端证书视图用，排除根CA/二级CA
+     */
+    private Boolean leafOnly;
 }

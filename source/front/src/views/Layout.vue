@@ -19,31 +19,31 @@
           <el-icon class="crumb-icon">
             <HomeFilled/>
           </el-icon>
-          <span class="crumb-label">长沙麓康CA认证中心</span>
-          <el-icon v-if="currentTitle" class="crumb-sep">
+          <span v-if="!pageTitle" class="crumb-label">长沙麓康CA认证中心</span>
+          <el-icon v-else class="crumb-sep">
             <ArrowRight/>
           </el-icon>
-          <span v-if="currentTitle" class="crumb-current">{{ currentTitle }}</span>
+          <span v-if="pageTitle" class="crumb-current">{{ pageTitle }}</span>
         </nav>
       </div>
       <div class="header-right">
-        <div class="header-user">
-          <span class="header-user-name">{{ displayName }}</span>
-          <span class="header-user-role">{{ roleText }}</span>
-        </div>
-        <div class="header-divider"></div>
-        <div class="header-clock">
-          <span class="clock-time">{{ currentTime }}</span>
-          <span class="clock-week">{{ currentWeekday }}</span>
-        </div>
-        <div class="header-divider"></div>
-        <el-badge :hidden="unreadCount === 0" :max="99" :value="unreadCount" type="danger">
+        <el-badge :hidden="unreadCount === 0" :max="99" :value="unreadCount" class="header-bell" type="danger">
           <button class="header-icon-btn" title="消息待办" @click="goMessages">
             <el-icon>
               <Bell/>
             </el-icon>
           </button>
         </el-badge>
+        <div class="header-divider"></div>
+        <div class="header-user">
+          <span class="header-user-name">{{ displayName }}</span>
+          <span v-if="roleSub" class="header-user-role">{{ roleSub }}</span>
+        </div>
+        <div class="header-divider"></div>
+        <div class="header-clock">
+          <span class="clock-time">{{ currentTime }}</span>
+          <span class="clock-week">{{ currentWeekday }}</span>
+        </div>
         <el-dropdown trigger="click" @command="onCommand">
           <button class="header-icon-btn" title="设置">
             <el-icon>
@@ -160,7 +160,7 @@ const route = useRoute()
 const router = useRouter()
 
 const activeMenu = computed(() => route.path)
-const currentTitle = computed(() => route.meta.title || '长沙麓康CA认证中心')
+const pageTitle = computed(() => route.meta.title || '')
 // 顶栏只展示真实姓名：登录账号是可登录凭据的一半，不下沉到展示层
 const realName = ref(localStorage.getItem('realName') || '')
 const displayName = computed(() => realName.value)
@@ -169,6 +169,8 @@ const role = computed(() => localStorage.getItem('role') || '')
 // 角色名称以角色配置页维护的档案为准（登录/刷新时落 localStorage），编码仅作兜底
 const roleName = ref(loadRoleName())
 const roleText = computed(() => roleName.value || role.value)
+// 姓名与角色同名时（如系统管理员账号）只保留姓名，避免顶栏出现同一串字叠两遍
+const roleSub = computed(() => (roleText.value && roleText.value !== displayName.value ? roleText.value : ''))
 // 权限版本号：刷新权限后自增，驱动侧栏重算（localStorage 本身非响应式）
 const permVersion = ref(0)
 
@@ -419,10 +421,11 @@ async function onCommand(command) {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-right: 16px;
   text-decoration: none;
   flex-shrink: 0;
   overflow: hidden;
-  border-right: 1px solid rgba(255, 255, 255, 0.3);
+  border-right: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .brand-logo {
@@ -488,8 +491,14 @@ async function onCommand(command) {
 .header-right {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
+}
+
+.header-bell {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .header-icon-btn {
@@ -515,14 +524,14 @@ async function onCommand(command) {
 .header-divider {
   width: 1px;
   height: 20px;
-  background: rgba(255, 255, 255, 0.3);
-  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.22);
+  margin: 0 2px;
 }
 
 .header-user {
   display: inline-flex;
   flex-direction: row;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   line-height: 1.25;
 }
@@ -534,8 +543,13 @@ async function onCommand(command) {
 }
 
 .header-user-role {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.75);
+  padding: 1px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
 }
 
 /* ---------- 实时时钟 ---------- */
@@ -543,7 +557,7 @@ async function onCommand(command) {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.9);
   font-size: 13px;
 }
 
@@ -553,7 +567,7 @@ async function onCommand(command) {
 }
 
 .clock-week {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.65);
 }
 
 /* ---------- 侧栏（菜单区，移除了原品牌块） ---------- */

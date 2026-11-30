@@ -45,14 +45,18 @@ public final class UsccValidator {
     }
 
     /**
-     * 公司标识校验：接受合法 USCC 或存量单根命名空间 {@code default}；其他一律抛
-     * IllegalArgumentException（同时兜底路径穿越字符 . / 等）。
+     * 公司标识校验：接受合法 USCC、存量单根命名空间 {@code default}，以及外部机构标识
+     * {@code EXT-xxx}（对端机构档案，如国家医保平台：只作证书台账归属，没有根CA/密钥域）；
+     * 其他一律抛 IllegalArgumentException（同时兜底路径穿越字符 . / 等）。
      */
     public static void checkCompanyUscc(String companyUscc) {
         if (companyUscc == null) {
             throw new IllegalArgumentException("公司标识不能为空");
         }
         if (CaCompany.LEGACY_NAMESPACE.equals(companyUscc)) {
+            return;
+        }
+        if (companyUscc.startsWith(CaCompany.EXTERNAL_PREFIX)) {
             return;
         }
         if (!isValid(companyUscc)) {

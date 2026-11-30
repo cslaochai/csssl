@@ -1,31 +1,47 @@
 <template>
   <div>
+    <!-- 概览条：固定展示现存证书总量，不随公司筛选变化 -->
+    <div class="stat-strip">
+      <button
+          v-for="s in statCards"
+          :key="s.key"
+          :class="[`tone-${s.tone}`, {active: isStatActive(s)}]"
+          class="stat-item"
+          type="button"
+          @click="applyStat(s)"
+      >
+        <span class="stat-label">{{ s.label }}</span>
+        <span class="stat-num">{{ s.value ?? '—' }}</span>
+      </button>
+    </div>
+
     <!-- 查询卡 -->
     <el-card ref="queryCardRef" class="query-card" shadow="never">
       <div class="query-wrap">
         <el-form :model="query" inline>
-          <el-form-item label="公司">
-            <el-select v-model="query.companyUscc" clearable placeholder="全部" style="width: 300px"
+          <el-form-item label="所属公司">
+            <el-select v-model="query.companyUscc" clearable filterable placeholder="全部" style="width: 210px"
                        @change="handleSearch">
               <el-option
-                  v-for="o in companyOptions"
-                  :key="o.uscc"
-                  :label="o.companyName ? `${o.companyName}（${o.uscc}）` : o.uscc"
-                  :value="o.uscc"
+                  v-for="c in companyOptions"
+                  :key="c.uscc"
+                  :label="(c.companyName || c.uscc) + (c.orgType === 'EXTERNAL' ? '（外部机构）' : '')"
+                  :value="c.uscc"
               />
             </el-select>
           </el-form-item>
           <el-form-item label="证书类型">
-            <el-select v-model="query.certType" clearable placeholder="全部" style="width: 130px"
+            <el-select v-model="query.certType" clearable placeholder="全部" style="width: 170px"
                        @change="handleSearch">
-              <el-option label="服务端" value="SERVER"/>
-              <el-option label="客户端" value="CLIENT"/>
               <el-option label="根CA" value="ROOT"/>
               <el-option label="二级CA" value="SUB_CA"/>
+              <el-option label="服务端（系统/前置机）" value="SERVER"/>
+              <el-option label="客户端（人员签名）" value="CLIENT"/>
             </el-select>
           </el-form-item>
           <el-form-item label="状态">
-            <el-select v-model="query.status" clearable placeholder="全部" style="width: 120px" @change="handleSearch">
+            <el-select v-model="query.status" clearable placeholder="全部" style="width: 110px"
+                       @change="onStatusChange">
               <el-option label="有效" value="VALID"/>
               <el-option label="已吊销" value="REVOKED"/>
               <el-option label="已挂起" value="FROZEN"/>
@@ -37,7 +53,7 @@
                 v-model="query.keyword"
                 clearable
                 placeholder="主体CN / 序列号"
-                style="width: 220px"
+                style="width: 200px"
                 @clear="handleSearch"
                 @keyup.enter="handleSearch"
             />
@@ -47,39 +63,56 @@
             <el-button :icon="Refresh" @click="handleReset">重置</el-button>
           </el-form-item>
         </el-form>
+        <div class="query-actions">
+          <el-button :icon="EditPen" @click="goApply">证书申请</el-button>
+          <el-tag v-if="query.expiringDays" closable type="warning" @close="clearExpiring">30天内到期</el-tag>
+        </div>
       </div>
     </el-card>
 
-    <!-- 表格卡 -->
+    <!-- 表格卡：所属单位 / 名称（主体）/ 类型 / 状态 / 到期 / 序列号，一行一张证书 -->
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
-        <el-table-column label="主体CN" min-width="180" prop="subjectCn" show-overflow-tooltip/>
-        <el-table-column label="所属公司" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.companyName || row.companyUscc || '-' }}</template>
+        <el-table-column label="所属公司" min-width="175" show-overflow-tooltip>
+          <template #default="{ row }">
+            <div class="cell-main">{{ row.companyName || row.ownerName || row.companyUscc || '—' }}</div>
+            <div class="cell-sub">{{ row.certSource === 'IMPORTED' ? '外部导入（对端证书）' : '本院签发' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="证书名称（主体）" min-width="250">
+          <template #default="{ row }">
+            <div class="cell-main">{{ row.subjectCn }}</div>
+            <div :title="row.san ? 'SAN ' + row.san : (row.description || '')" class="cell-sub subject-sub">
+              <span v-if="row.san" class="san-inline">SAN {{ row.san }}</span>
+              <span v-else>{{ row.description || '—' }}</span>
+            </div>
+          </template>
         </el-table-column>
         <el-table-column label="类型" width="90">
           <template #default="{ row }">
             <el-tag :type="typeTag(row.certType)" size="small">{{ typeText(row.certType) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="算法" width="90">
-          <template #default="{ row }">{{ row.algorithm }}</template>
-        </el-table-column>
-        <el-table-column label="颁发CA" min-width="170" prop="issuerCn" show-overflow-tooltip/>
-        <el-table-column class-name="cell-mono" label="序列号" min-width="150" prop="serialHex" show-overflow-tooltip/>
-        <el-table-column label="有效期" width="300">
-          <template #default="{ row }">{{ row.validFrom }} ~ {{ row.validTo }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="96">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="用途说明" min-width="140" prop="description" show-overflow-tooltip/>
-        <el-table-column align="right" fixed="right" label="操作" :width="actionColWidth">
+        <el-table-column label="到期" width="190">
+          <template #default="{ row }">
+            <div class="cell-main">{{ dateOnly(row.validTo) }}</div>
+            <div :class="expiryClass(row)" class="cell-sub">{{ expiryText(row) }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column class-name="cell-mono" label="序列号" width="150">
+          <template #default="{ row }">
+            <el-tooltip :content="row.serialHex" placement="top">{{ shortSerial(row.serialHex) }}</el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column align="right" fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button
-                v-for="a in certActions(row)"
+                v-for="a in visibleRowActions(row)"
                 :key="a.label"
                 :type="a.type || 'primary'"
                 link
@@ -87,9 +120,33 @@
                 @click="a.run()"
             >{{ a.label }}
             </el-button>
+            <el-dropdown v-if="moreRowActions(row).length" trigger="click" @command="cmd => cmd.run()">
+              <el-button link size="small" type="primary">
+                更多
+                <el-icon class="el-icon--right">
+                  <ArrowDown/>
+                </el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                      v-for="a in moreRowActions(row)"
+                      :key="a.label"
+                      :command="a"
+                  >{{ a.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="!loading && !rows.length" class="empty-tip">
+        <div>{{ emptyText }}</div>
+        <el-button v-if="showApplyGuide" class="empty-apply" link type="primary" @click="goApply">
+          去提交证书申请
+        </el-button>
+      </div>
       <div ref="footerRef" class="list-footer">
         <el-pagination
             v-model:current-page="query.pageNo"
@@ -241,103 +298,63 @@
       </template>
     </el-dialog>
 
-    <!-- 该公司的签发链：根CA 置顶，向下辐射各二级CA（含已过期/被接管的，便于看历史） -->
-    <el-dialog v-model="subCaVisible" :close-on-click-modal="false"
-               :title="`证书签发链（${subCaRoot?.companyName || subCaRoot?.companyUscc || '全局'}）`" width="960px">
-      <div v-loading="subCaLoading" class="cert-tree">
-        <div class="tree-scroll">
-          <div v-if="subCaRoot" class="tree-inner">
-            <div class="cert-node is-root" :class="{'is-dead': subCaRoot.status !== 'VALID'}">
-              <div class="node-head">
-                <span class="node-kind">根CA</span>
-                <el-tag :type="statusTag(subCaRoot.status)" disable-transitions size="small">{{ statusText(subCaRoot.status) }}</el-tag>
-              </div>
-              <div class="node-cn" :title="subCaRoot.subjectCn">{{ subCaRoot.subjectCn }}</div>
-              <div class="node-meta">
-                <div class="meta-row"><span class="meta-label">算法</span><span>{{ subCaRoot.algorithm }}</span></div>
-                <div class="meta-row"><span class="meta-label">序列号</span>
-                  <span class="meta-mono" :title="subCaRoot.serialHex">{{ subCaRoot.serialHex }}</span></div>
-                <div class="meta-row"><span class="meta-label">生效</span><span>{{ subCaRoot.validFrom }}</span></div>
-                <div class="meta-row"><span class="meta-label">到期</span><span>{{ subCaRoot.validTo }}</span></div>
-              </div>
-              <div class="node-acts">
-                <el-button v-for="a in nodeActions(subCaRoot)" :key="a.label" :type="a.type || 'primary'" link
-                           size="small" @click="a.run()">{{ a.label }}
-                </el-button>
-              </div>
-            </div>
-            <div class="tree-link-v"/>
-            <div v-if="subCaRows.length" class="tree-branches">
-              <div v-for="row in subCaRows" :key="row.id" class="tree-branch">
-                <div class="cert-node" :class="{'is-dead': row.status !== 'VALID'}">
-                  <div class="node-head">
-                    <span class="node-kind">二级CA</span>
-                    <el-tag :type="statusTag(row.status)" disable-transitions size="small">{{ statusText(row.status) }}</el-tag>
-                  </div>
-                  <div class="node-cn" :title="row.subjectCn">{{ row.subjectCn }}</div>
-                  <div class="node-meta">
-                    <div class="meta-row"><span class="meta-label">算法</span><span>{{ row.algorithm }}</span></div>
-                    <div class="meta-row"><span class="meta-label">序列号</span>
-                      <span class="meta-mono" :title="row.serialHex">{{ row.serialHex }}</span></div>
-                    <div class="meta-row"><span class="meta-label">生效</span><span>{{ row.validFrom }}</span></div>
-                    <div class="meta-row"><span class="meta-label">到期</span><span>{{ row.validTo }}</span></div>
-                  </div>
-                  <div class="node-acts">
-                    <el-button v-for="a in nodeActions(row)" :key="a.label" :type="a.type || 'primary'" link
-                               size="small" @click="a.run()">{{ a.label }}
-                    </el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div v-else-if="!subCaLoading" class="empty-tip">暂无匹配的二级CA</div>
+    <!-- 证书详情：居中弹窗，两列排布；长字段（序列号/有效期/SAN/PEM）单独占整行 -->
+    <el-dialog v-model="detailVisible" :close-on-click-modal="false" title="证书详情" top="5vh" width="980px"
+               style="max-width: 94vw">
+      <div class="cert-detail-body">
+        <el-descriptions :column="2" border size="small" label-width="136px">
+          <el-descriptions-item label="主体CN">{{ detail?.subjectCn }}</el-descriptions-item>
+          <el-descriptions-item label="类型">{{ detail ? typeText(detail.certType) : '' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
+          <el-descriptions-item label="所属公司">{{ detail?.companyName || detail?.ownerName || detail?.companyUscc || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="证书来源">{{
+              detail?.certSource === 'IMPORTED' ? '外部导入（对端证书，仅作信任锚）' : '本院签发'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="颁发CA">{{ detail?.issuerCn }}</el-descriptions-item>
+          <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
+          <el-descriptions-item v-if="showEmployeeNo" label="员工编号">
+            <span class="mono-wrap">{{ detail?.employeeNo || '—' }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="有效期" :span="2">{{ detail?.validFrom }} ~ {{ detail?.validTo }}
+          </el-descriptions-item>
+          <el-descriptions-item label="序列号" :span="2">
+            <span class="mono-wrap">{{ detail?.serialHex }}</span>
+          </el-descriptions-item>
+          <!-- SAN 是主机名校验口径：服务端通信证书才看，人员数字签名证书不展示 -->
+          <el-descriptions-item v-if="showSan" label="SAN（适用地址）" :span="2">
+            {{ detail?.san || '无（该证书不做主机名校验）' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail?.revokedAt" label="吊销时间/原因" :span="2">
+            {{ detail?.revokedAt }}（{{ detail?.revokeReason }}）
+          </el-descriptions-item>
+          <el-descriptions-item label="签发人">{{ detail?.createdByName || '系统' }}</el-descriptions-item>
+          <el-descriptions-item label="用途说明">{{ detail?.description || '无' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div v-if="detail?.certPem" class="cert-pem-block">
+          <div class="cert-pem-head">
+            <span>证书（PEM）</span>
+            <el-button link size="small" type="primary" @click="copyCertPem">复制证书</el-button>
           </div>
+          <pre class="cert-pem-body">{{ detail.certPem }}</pre>
         </div>
       </div>
-    </el-dialog>
-
-    <!-- 证书详情（行点击） -->
-    <el-dialog v-model="detailVisible" title="证书详情" width="900px">
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="序列号"><span class="mono-wrap">{{ detail?.serialHex }}</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="主体CN">{{ detail?.subjectCn }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ detail ? typeText(detail.certType) : '' }}</el-descriptions-item>
-        <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
-        <el-descriptions-item label="颁发CA">{{ detail?.issuerCn }}</el-descriptions-item>
-        <el-descriptions-item label="主体别名（SAN）" :span="2">{{ detail?.san || '无' }}</el-descriptions-item>
-        <el-descriptions-item label="有效期" :span="2">{{ detail?.validFrom }} ~ {{ detail?.validTo }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail?.revokedAt" :span="2" label="吊销时间/原因">{{
-            detail?.revokedAt
-          }}（{{ detail?.revokeReason }}）
-        </el-descriptions-item>
-        <el-descriptions-item label="所属公司">{{
-            detail?.companyName || detail?.companyUscc || '全局'
-          }}
-        </el-descriptions-item>
-        <el-descriptions-item label="签发人">{{
-            detail?.createdByName || '无'
-          }}
-        </el-descriptions-item>
-        <el-descriptions-item label="用途说明" :span="2">{{ detail?.description || '无' }}</el-descriptions-item>
-      </el-descriptions>
-
-      <div v-if="detail?.certPem" class="cert-pem-block">
-        <div class="cert-pem-head">
-          <span>证书（PEM）</span>
-          <el-button link size="small" type="primary" @click="copyCertPem">复制证书</el-button>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="detailVisible = false">关闭</el-button>
         </div>
-        <pre class="cert-pem-body">{{ detail.certPem }}</pre>
-      </div>
+      </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue'
-import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search} from '@element-plus/icons-vue'
+import {ElMessage} from 'element-plus'
+import {ArrowDown, EditPen, Refresh, Search} from '@element-plus/icons-vue'
+import {useRouter} from 'vue-router'
 import {
   downloadCertPem,
   downloadCertZip,
@@ -357,17 +374,27 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 // 按钮权限点与后端接口校验一一对应；旧会话（无权限缓存）回退角色判断，服务端仍强校验
 const role = localStorage.getItem('role') || ''
 const permLoaded = permReady()
+const router = useRouter()
 const canDownloadCert = permLoaded ? hasPerm('cert:download') : role === 'OPERATOR'
 const canDownloadKey = permLoaded ? hasPerm('cert:key:download') : role === 'KEY_ADMIN'
 
-// 公司域由页面显式选择：列表可留空=跨公司只读，操作单必须指定目标公司
 // 本页是台账不是发证入口：直发已删除，发证只剩 RA 证书申请与二级CA重建申请
 const companyOptions = ref([])
+// 统计固定为全库口径，不随公司筛选变化
+const stats = ref({total: null, valid: null, expiring: null, revoked: null, expired: null})
 
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
-const query = reactive({pageNo: 1, pageSize: DEFAULT_PAGE_SIZE, companyUscc: '', certType: '', status: 'VALID', keyword: ''})
+const query = reactive({
+  pageNo: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+  companyUscc: '',
+  certType: '',
+  status: '',
+  expiringDays: null,
+  keyword: ''
+})
 
 // 两卡式列表页：表格只设最大高度，超高内部滚动
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
@@ -393,10 +420,22 @@ const p12Password = ref('')
 const submitting = ref(false)
 const detailVisible = ref(false)
 const detail = ref(null)
-const subCaVisible = ref(false)
-const subCaRoot = ref(null)
-const subCaRows = ref([])
-const subCaLoading = ref(false)
+// 工号（DN 的 OU）只对院内签发的叶子证书有意义；SAN 是主机名校验口径，人员数字签名证书不展示
+const showEmployeeNo = computed(() => detail.value?.certSource !== 'IMPORTED'
+    && ['CLIENT', 'SERVER'].includes(detail.value?.certType))
+const showSan = computed(() => detail.value?.certType !== 'CLIENT'
+    && (!!detail.value?.san || detail.value?.certType === 'SERVER'))
+
+// 空态分两种：筛过条件是「没有匹配」，什么都没筛是「还没有证书」并给出办理入口
+const hasFilter = computed(() => !!(query.companyUscc || query.keyword || query.status || query.certType || query.expiringDays))
+const emptyText = computed(() => hasFilter.value
+    ? '暂无匹配的证书，换个类型或清空筛选试试'
+    : '还没有证书记录。人员签名证书（客户端）与系统/前置机通信证书（服务端）都要先在「证书申请」提交、审批通过后才签发，签出后就会出现在这里')
+const showApplyGuide = computed(() => !hasFilter.value)
+
+function goApply() {
+  router.push('/applications')
+}
 
 function typeText(t) {
   return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA', ROOT: '根CA'}[t] || t
@@ -414,52 +453,155 @@ function statusTag(s) {
   return {VALID: 'success', REVOKED: 'danger', FROZEN: 'warning', EXPIRED: 'info'}[s] || ''
 }
 
-async function onRowDetail(row) {
-  detail.value = row
-  detailVisible.value = true
-  // 列表行不带证书本体，详情接口补拉 certPem 用于展示/复制；失败时仍以列表字段兜底
+function dateOnly(v) {
+  return v ? String(v).slice(0, 10) : '—'
+}
+
+// 到期口径：列表只显示日期，副行给「剩 N 天 / 已过期 N 天」，30 天内转橙、过期转红
+function daysLeft(validTo) {
+  if (!validTo) return null
+  const ts = new Date(String(validTo).replace(' ', 'T')).getTime()
+  if (!Number.isFinite(ts)) return null
+  return Math.ceil((ts - Date.now()) / 86400000)
+}
+
+function expiryText(row) {
+  // 已吊销的证不再算"还剩多少天"，有效期对它已无意义，只标吊销日期
+  if (row?.status === 'REVOKED') {
+    const at = row.revokedAt ? dateOnly(row.revokedAt) : ''
+    return at ? `已于 ${at} 吊销` : '已吊销'
+  }
+  const d = daysLeft(row?.validTo)
+  if (d === null) return '—'
+  if (d < 0) return `已过期 ${Math.abs(d)} 天`
+  if (d === 0) return '今日到期'
+  return `剩 ${d} 天`
+}
+
+function expiryClass(row) {
+  if (row?.status === 'REVOKED') return 'text-quiet'
+  const d = daysLeft(row?.validTo)
+  if (d === null) return ''
+  if (d < 0) return 'text-over'
+  if (d <= 30) return 'text-soon'
+  return 'text-quiet'
+}
+
+function shortSerial(s) {
+  if (!s) return '—'
+  return s.length > 16 ? `${s.slice(0, 16)}…` : s
+}
+
+// ===== 概览统计：固定全库口径，与公司筛选解耦 =====
+const statCards = computed(() => [
+  {key: 'total', label: '全部证书', value: stats.value?.total, tone: 'primary', status: '', days: null},
+  {key: 'valid', label: '有效', value: stats.value?.valid, tone: 'success', status: 'VALID', days: null},
+  {key: 'expiring', label: '30天内到期', value: stats.value?.expiring, tone: 'warning', status: '', days: 30},
+  {key: 'revoked', label: '已吊销', value: stats.value?.revoked, tone: 'muted', status: 'REVOKED', days: null},
+  {key: 'expired', label: '已过期', value: stats.value?.expired, tone: 'danger', status: 'EXPIRED', days: null}
+])
+
+// 统计卡只反映「列表当前在什么口径下」，不影响统计数字本身
+function isStatActive(s) {
+  if (query.expiringDays) return s.days === query.expiringDays
+  return (query.status || '') === s.status
+}
+
+function applyStat(s) {
+  query.pageNo = 1
+  query.status = s.status
+  query.expiringDays = s.days
+  load()
+}
+
+function clearExpiring() {
+  query.expiringDays = null
+  handleSearch()
+}
+
+async function loadStats() {
+  const base = {pageNo: 1, pageSize: 1}
   try {
-    const res = await getCert(row.id)
-    detail.value = res.data
+    const [all, valid, expiring, revoked, expired] = await Promise.all([
+      pageCerts({...base}),
+      pageCerts({...base, status: 'VALID'}),
+      pageCerts({...base, expiringDays: 30}),
+      pageCerts({...base, status: 'REVOKED'}),
+      pageCerts({...base, status: 'EXPIRED'})
+    ])
+    stats.value = {
+      total: toTotal(all.data?.total),
+      valid: toTotal(valid.data?.total),
+      expiring: toTotal(expiring.data?.total),
+      revoked: toTotal(revoked.data?.total),
+      expired: toTotal(expired.data?.total)
+    }
   } catch (e) {
-    // 忽略：详情字段已由列表行兜底，证书 PEM 缺省不影响其余展示
+    // 统计失败保留上一轮数字，不影响列表
   }
 }
 
-async function copyCertPem() {
-  const pem = detail.value?.certPem || ''
-  try {
-    await navigator.clipboard.writeText(pem)
-    ElMessage.success('已复制证书 PEM')
-  } catch (e) {
-    ElMessage.warning('复制失败，请手动选中文本复制')
-  }
-}
-
-// 该公司的二级CA：主列表不铺开，点根CA行的「二级CA」按公司取（含已过期/被接管的，便于看历史）
-async function openSubCaList(root) {
-  subCaRoot.value = root
-  subCaVisible.value = true
-  subCaLoading.value = true
+// ===== 列表 =====
+async function load() {
+  loading.value = true
   try {
     const res = await pageCerts({
-      pageNo: 1,
-      pageSize: 50,
-      certType: 'SUB_CA',
-      companyUscc: root.companyUscc || undefined
+      pageNo: query.pageNo,
+      pageSize: query.pageSize,
+      companyUscc: query.companyUscc || undefined,
+      certType: query.certType || undefined,
+      status: query.expiringDays ? undefined : (query.status || undefined),
+      expiringDays: query.expiringDays || undefined,
+      keyword: query.keyword || undefined
     })
-    const list = res.data.records || []
-    // 存量 default 域根证书未挂公司编码时，按签发者兜底，避免跨公司串数据
-    subCaRows.value = root.companyUscc ? list : list.filter(x => x.issuerCn === root.subjectCn)
+    rows.value = res.data.records || []
+    total.value = toTotal(res.data?.total)
   } catch (e) {
-    subCaRows.value = []
+    // 错误提示已由拦截器统一处理
   } finally {
-    subCaLoading.value = false
+    loading.value = false
   }
 }
 
-// 操作列口径：只渲染当前这一行真能做的动作（不合规的直接不出现，不置灰）；全部平铺，不再折叠成「更多」
+function onStatusChange() {
+  query.expiringDays = null
+  handleSearch()
+}
+
+function handleSearch() {
+  query.pageNo = 1
+  load()
+}
+
+/** 默认落在第一个公司（列表顺序即公司建档顺序，本院在最前），避免一进来全库证书混排 */
+function defaultCompanyUscc() {
+  return companyOptions.value.length ? companyOptions.value[0].uscc : ''
+}
+
+function handleReset() {
+  query.companyUscc = defaultCompanyUscc()
+  query.certType = ''
+  query.status = ''
+  query.expiringDays = null
+  query.keyword = ''
+  query.pageNo = 1
+  load()
+}
+
+function handleSizeChange(val) {
+  query.pageSize = val
+  query.pageNo = 1
+  load()
+}
+
+function handleCurrentChange(val) {
+  query.pageNo = val
+  load()
+}
+
+// ===== 行内动作：可见 3 个，其余收进「更多」=====
 const LEAF_TYPES = ['SERVER', 'CLIENT']
+const ACTION_VISIBLE = 3
 
 function certActions(row) {
   const isLeaf = LEAF_TYPES.includes(row.certType)
@@ -467,17 +609,18 @@ function certActions(row) {
   const acts = [{label: '详情', run: () => onRowDetail(row)}]
   // 证书本体任何状态都可下载（历史验签、审计留档都要用）
   if (canDownloadCert) acts.push({label: '下载证书', run: () => onDownloadCert(row)})
-  // 导出 ZIP / P12 是把证书交付业务系统「接着用」，只对仍在有效期内的终端证书有意义
+  // 外部导入的对端证书：本院没有它的私钥，也无权签发/吊销/挂起，只留查看与下载
+  if (row.certSource === 'IMPORTED') return acts
+  // 导出 ZIP 是把证书交付业务系统「接着用」，只对仍在有效期内的终端证书有意义
   if (canDownloadCert && isLeaf && usable) acts.push({label: '导出ZIP', run: () => onDownloadZip(row)})
-  // 私钥类操作只对 CA 侧落了私钥的证书开放（走 RA 申请签发的证书私钥由申请人自持，CA 无钥可下载）；
-  // 已吊销 = 密钥已宣告作废，不再外发
-  if (canDownloadKey && row.keyHeld && row.status !== 'REVOKED') acts.push({label: '下载私钥', run: () => onDownloadKey(row)})
+  // 私钥类动作只对 CA 侧落了私钥的证书开放（RA 签发的私钥由申请人自持，CA 无钥可下载）
+  if (canDownloadKey && row.keyHeld && row.status !== 'REVOKED') {
+    acts.push({label: '下载私钥', run: () => onDownloadKey(row)})
+  }
   if (canDownloadKey && row.keyHeld && isLeaf && usable) {
     acts.push({label: '导出P12', run: () => openExportP12(row)})
   }
-  // 生命周期操作只针对终端证书：根/二级CA 走「根CA管理」的封存与重建，不在此处挂/吊销/续；
-  // 二级CA 不混排在主列表，由根CA 行的「二级CA」入口按公司查看
-  if (row.certType === 'ROOT') acts.push({label: '二级CA', run: () => openSubCaList(row)})
+  // 生命周期动作只针对终端证书：根/二级CA 走「根CA管理」的封存与重建
   if (!isLeaf) return acts
   if (hasPerm('cert:suspend') && usable) {
     acts.push({label: '挂起', type: 'warning', run: () => openSuspend(row)})
@@ -497,65 +640,38 @@ function certActions(row) {
   return acts
 }
 
-// 签发链树上的动作：与列表同一口径，但「二级CA」是当前视图自身，树上不再重复
-function nodeActions(row) {
-  return certActions(row).filter(a => a.label !== '二级CA')
+function visibleRowActions(row) {
+  return certActions(row).slice(0, ACTION_VISIBLE)
 }
 
-// 平铺后列宽随行数变化：按主列表最宽的一行估算（汉字 14px / 半角 8px，含按钮间距与单元格内边距）
-const actionColWidth = computed(() => {
-  const widthOf = (row) => certActions(row).reduce((sum, a) => {
-    const px = [...a.label].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 14 : 8), 0)
-    return sum + px + 12
-  }, 0)
-  const widest = rows.value.reduce((max, row) => Math.max(max, widthOf(row)), 0)
-  return widest ? widest + 24 : 120
-})
+function moreRowActions(row) {
+  return certActions(row).slice(ACTION_VISIBLE)
+}
 
-async function load() {
-  loading.value = true
+// ===== 详情（弹窗）=====
+async function onRowDetail(row) {
+  detail.value = row
+  detailVisible.value = true
+  // 列表行不带证书本体，详情接口补拉 certPem；失败时仍以列表字段兜底
   try {
-    const res = await pageCerts({
-      pageNo: query.pageNo,
-      pageSize: query.pageSize,
-      companyUscc: query.companyUscc || undefined,
-      certType: query.certType || undefined,
-      status: query.status || undefined,
-      keyword: query.keyword || undefined
-    })
-    rows.value = res.data.records || []
-    total.value = toTotal(res.data?.total)
+    const res = await getCert(row.id)
+    detail.value = res.data
   } catch (e) {
-    // 错误提示已由拦截器统一处理
-  } finally {
-    loading.value = false
+    // 忽略：详情字段已由列表行兜底
   }
 }
 
-function handleSearch() {
-  query.pageNo = 1
-  load()
+async function copyCertPem() {
+  const pem = detail.value?.certPem || ''
+  try {
+    await navigator.clipboard.writeText(pem)
+    ElMessage.success('已复制证书 PEM')
+  } catch (e) {
+    ElMessage.warning('复制失败，请手动选中文本复制')
+  }
 }
 
-function handleReset() {
-  query.companyUscc = ''
-  query.certType = ''
-  query.status = 'VALID'
-  query.keyword = ''
-  handleSearch()
-}
-
-function handleSizeChange(val) {
-  query.pageSize = val
-  query.pageNo = 1
-  load()
-}
-
-function handleCurrentChange(val) {
-  query.pageNo = val
-  load()
-}
-
+// ===== 操作单 =====
 function onRevoke(row) {
   revokeTarget.value = row
   revokeReason.value = 'KEY_COMPROMISE'
@@ -699,6 +815,7 @@ async function onRevokeConfirm() {
   }
 }
 
+// ===== 下载 / 导出 =====
 async function onDownloadCert(row) {
   const pem = await downloadCertPem(row.id)
   downloadText(pem, `${row.subjectCn}-cert.pem`)
@@ -728,155 +845,130 @@ async function onDownloadKey(row) {
 
 onMounted(async () => {
   companyOptions.value = await listCompaniesCached()
-  load()
+  // 进页面默认看第一个公司的证书；顶部统计仍是全库口径，不随公司变
+  query.companyUscc = defaultCompanyUscc()
+  await load()
+  loadStats()
 })
 </script>
 
 <style scoped>
+/* 概览条：固定全库口径，不随公司筛选变化 */
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--his-card-border);
+  border-left: 3px solid var(--tone, var(--his-primary));
+  border-radius: var(--his-radius);
+  box-shadow: var(--his-shadow-sm);
+  font-family: inherit;
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.stat-item:hover {
+  box-shadow: var(--his-shadow-md);
+}
+
+.stat-item.active {
+  background: #f4f9ff;
+  box-shadow: var(--his-shadow-md);
+}
+
+.tone-primary {
+  --tone: var(--his-primary);
+}
+
+.tone-success {
+  --tone: #67c23a;
+}
+
+.tone-warning {
+  --tone: #e6a23c;
+}
+
+.tone-muted {
+  --tone: #94a3b8;
+}
+
+.tone-danger {
+  --tone: #f56c6c;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: #5b7893;
+}
+
+.stat-num {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--his-title);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表格主体双行 */
+.cell-main {
+  color: #1f2d3d;
+  line-height: 1.5;
+}
+
+.subject-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* SAN 行：等宽小字，一眼能看出这张证适用哪些地址 */
+.san-inline {
+  font-family: Consolas, Menlo, monospace;
+  color: #5b7893;
+}
+
+.text-soon {
+  color: #e6a23c !important;
+}
+
+.text-over {
+  color: #f56c6c !important;
+}
+
+.text-quiet {
+  color: #94a3b8 !important;
+}
+
+.empty-apply {
+  margin-top: 8px;
+}
+
 .mono-wrap {
   font-family: Consolas, Menlo, monospace;
   font-size: 12px;
   word-break: break-all;
 }
 
-/* 签发链树：根CA 居中置顶，连线用等宽分支的伪元素拼出「竖-横-竖」，二级CA 多于可视宽度时横向滚动 */
-.cert-tree {
-  min-height: 300px;
+.cert-detail-body {
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
-.tree-scroll {
-  overflow-x: auto;
-  padding-bottom: 6px;
-}
-
-.tree-inner {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 100%;
-}
-
-.tree-link-v {
-  width: 1px;
-  height: 26px;
-  background: #c9daea;
-}
-
-.tree-branches {
-  display: flex;
-  align-items: flex-start;
-}
-
-.tree-branch {
-  position: relative;
-  width: 268px;
-  padding: 26px 8px 0;
-  box-sizing: border-box;
-}
-
-.tree-branch::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 1px;
-  height: 26px;
-  background: #c9daea;
-}
-
-.tree-branch:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 100%;
-  height: 1px;
-  background: #c9daea;
-}
-
-.cert-node {
-  width: 252px;
-  padding: 10px 12px 8px;
-  background: #fff;
-  border: 1px solid var(--his-card-border);
-  border-radius: 8px;
-  box-shadow: var(--his-shadow-sm);
-}
-
-.cert-node.is-root {
-  width: 300px;
-  border-top: 2px solid var(--his-primary);
-}
-
-.cert-node.is-dead {
-  background: #f7f9fb;
-  box-shadow: none;
-}
-
-.cert-node.is-dead .node-cn {
-  color: #8a97a5;
-}
-
-.node-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.node-kind {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--his-title);
-}
-
-.node-cn {
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #1f2d3d;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.node-meta {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--his-card-border);
-  font-size: 12px;
-  color: #5a6b7d;
-}
-
-.meta-row {
-  display: flex;
-  gap: 6px;
-  line-height: 1.9;
-}
-
-.meta-label {
-  flex: none;
-  width: 40px;
-  color: #8a97a5;
-}
-
-.meta-mono {
-  font-family: Consolas, Menlo, monospace;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* 详情两列口径：标签列固定宽度且不折行，长标签（SAN/吊销时间）也保持单行 */
+.cert-detail-body :deep(.el-descriptions__label) {
   white-space: nowrap;
-}
-
-.node-acts {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--his-card-border);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
+  font-weight: 500;
 }
 
 .cert-pem-block {
@@ -894,7 +986,7 @@ onMounted(async () => {
 
 .cert-pem-body {
   margin-top: 8px;
-  max-height: 240px;
+  max-height: 280px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
@@ -906,5 +998,11 @@ onMounted(async () => {
   font-size: 12px;
   line-height: 1.6;
   color: #1f2d3d;
+}
+
+@media (max-width: 1200px) {
+  .stat-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 </style>
