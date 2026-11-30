@@ -25,7 +25,7 @@
               <el-option
                   v-for="c in companyOptions"
                   :key="c.uscc"
-                  :label="(c.companyName || c.uscc) + (c.orgType === 'EXTERNAL' ? '（外部机构）' : '')"
+                  :label="(c.companyName || c.uscc)"
                   :value="c.uscc"
               />
             </el-select>

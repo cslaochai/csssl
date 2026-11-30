@@ -42,7 +42,6 @@
           <template #default="{ row }">
             <div class="font-medium">
               {{ row.companyName }}
-              <el-tag v-if="row.orgType === 'EXTERNAL'" size="small" style="margin-left: 6px" type="info">外部机构</el-tag>
             </div>
             <div v-if="row.subjectO" class="cell-sub">{{ row.subjectO }}</div>
           </template>
