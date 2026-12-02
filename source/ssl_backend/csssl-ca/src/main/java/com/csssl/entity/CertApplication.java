@@ -43,11 +43,6 @@ public class CertApplication extends AuditColumns {
     private String applyNo;
 
     /**
-     * 申请人类别（证书主体类型）：INSTITUTION-单位 / PERSON-个人；与公司公司域无关
-     */
-    private String applicantType;
-
-    /**
      * 申请人/公司名称
      */
     private String applicantName;

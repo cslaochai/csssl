@@ -22,12 +22,6 @@ public class ApplicationSubmitDTO {
     private String systemName;
 
     /**
-     * 申请人类别（证书主体类型）：INSTITUTION-单位（系统/法人等非个人主体） / PERSON-个人（自然人）；与公司公司域无关
-     */
-    @NotBlank(message = "申请人类别不能为空")
-    private String applicantType;
-
-    /**
      * 申请人/公司名称
      */
     @NotBlank(message = "参数 applicantName 不能为空（申请人/公司名称）")

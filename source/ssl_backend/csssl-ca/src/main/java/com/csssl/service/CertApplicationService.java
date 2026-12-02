@@ -237,7 +237,7 @@ public class CertApplicationService {
             applicationMapper.updateById(app);
         }
         auditService.record(actor, "RA_SUBMIT", app.getApplyNo(),
-                "提交证书申请：" + app.getApplicantName() + "（" + app.getApplicantType() + "，模板 "
+                "提交证书申请：" + app.getApplicantName() + "（模板 "
                         + templateCodeOf(app.getTemplateId()) + "）", ip, company);
         trailService.record(company, app.getId(), app.getApplyNo(), "SUBMIT",
                 actor, null, app.getStatus(), null);
@@ -320,10 +320,6 @@ public class CertApplicationService {
      * 校验并落一条 PENDING 申请单（WEB 提交通道，登录人版）
      */
     private CertApplication create(ApplicationSubmitDTO body, LoginUser loginUser, String company) {
-        String applicantType = body.getApplicantType();
-        if (!"INSTITUTION".equals(applicantType) && !"PERSON".equals(applicantType)) {
-            throw new IllegalArgumentException("申请人类别仅支持 INSTITUTION-单位 / PERSON-个人");
-        }
         String subjectDn = required(body.getSubjectDn(), "subjectDn", "主体DN（如 CN=张三,O=麓康医院）");
         // 身份核验材料（身份证/营业执照）由受理公司侧留存，平台只收主体与公钥，不落证件号
         String applicantName = required(body.getApplicantName(), "applicantName", "申请人/公司名称");
@@ -344,7 +340,6 @@ public class CertApplicationService {
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
         app.setApplyNo("RA" + APPLY_NO_TS.format(LocalDateTime.now()) + String.format("%04d", RANDOM.nextInt(10000)));
-        app.setApplicantType(applicantType);
         app.setApplicantName(applicantName.trim());
         app.setSubjectDn(subjectDn.trim());
         app.setEmployeeNo(employeeNo);
@@ -369,10 +364,6 @@ public class CertApplicationService {
      */
     private CertApplication createAs(ApplicationSubmitDTO body, Long userId, String realName, String company,
                                      SysUser approver) {
-        String applicantType = body.getApplicantType();
-        if (!"INSTITUTION".equals(applicantType) && !"PERSON".equals(applicantType)) {
-            throw new IllegalArgumentException("申请人类别仅支持 INSTITUTION-单位 / PERSON-个人");
-        }
         String subjectDn = required(body.getSubjectDn(), "subjectDn", "主体DN（如 CN=张三,O=麓康医院）");
         String applicantName = required(body.getApplicantName(), "applicantName", "申请人/公司名称");
         Long templateId = body.getTemplateId();
@@ -391,7 +382,6 @@ public class CertApplicationService {
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
         app.setApplyNo("RA" + APPLY_NO_TS.format(LocalDateTime.now()) + String.format("%04d", RANDOM.nextInt(10000)));
-        app.setApplicantType(applicantType);
         app.setApplicantName(applicantName.trim());
         app.setSubjectDn(subjectDn.trim());
         app.setEmployeeNo(employeeNo);

@@ -14,7 +14,6 @@ public class ApiApplicationVO {
 
     private String applyNo;
     private String externalRequestId;
-    private String applicantType;
     private String applicantName;
     private String subjectDn;
     private String templateCode;

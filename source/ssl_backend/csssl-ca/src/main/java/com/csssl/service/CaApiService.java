@@ -105,9 +105,7 @@ public class CaApiService {
         CertTemplate tpl = resolveTemplate(company, body.getTemplateCode());
 
         // 对外 API 通道定位收死：只发医生个人客户端证书（DOCTOR_SIGN）。
-        // 服务端/公司通信证书（SERVER_COMM）走 CA 管理端手工签，不开放给外部 API；
-        // 历史上 caller 误传 applicantType=INSTITUTION 导致医生证书被记成"单位"且绕过医生身份锚点校验，
-        // 这里不再信任请求体里的 applicantType，一律按 PERSON 落库。
+        // 服务端/公司通信证书（SERVER_COMM）走 CA 管理端手工签，不开放给外部 API。
         if (!"CLIENT".equalsIgnoreCase(tpl.getCertType())) {
             throw new ApiException(422, "对外 API 仅受理医生客户端证书（模板 certType=CLIENT）；服务端/系统证书请通过 CA 管理端签发");
         }
@@ -120,8 +118,6 @@ public class CaApiService {
 
         ApplicationSubmitDTO dto = new ApplicationSubmitDTO();
         dto.setCompanyUscc(company);
-        // 不再透传 body.getApplicantType()：本通道只发医生个人证书，统一按 PERSON 落库
-        dto.setApplicantType("PERSON");
         dto.setApplicantName(body.getApplicantName());
         dto.setSubjectDn(body.getSubjectDn());
         dto.setTemplateId(tpl.getId());
@@ -343,7 +339,6 @@ public class CaApiService {
         ApiApplicationVO vo = new ApiApplicationVO();
         vo.setApplyNo(app.getApplyNo());
         vo.setExternalRequestId(app.getExternalRequestId());
-        vo.setApplicantType(app.getApplicantType());
         vo.setApplicantName(app.getApplicantName());
         vo.setSubjectDn(app.getSubjectDn());
         vo.setTemplateCode(templateCodeOf(app.getTemplateId()));

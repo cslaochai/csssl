@@ -153,9 +153,6 @@
                 <span class="cell-mono">{{ d('applyNo') }}</span>
               </el-descriptions-item>
               <el-descriptions-item label="状态">{{ data.row.statusText }}</el-descriptions-item>
-              <el-descriptions-item label="申请人类别">
-                {{ d('applicantType') === 'INSTITUTION' ? '单位' : '个人' }}
-              </el-descriptions-item>
               <el-descriptions-item label="申请人">{{ d('applicantName') }}</el-descriptions-item>
               <el-descriptions-item label="所属公司">
                 {{ data.row.companyName || data.row.companyUscc || '-' }}

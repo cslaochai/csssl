@@ -21,14 +21,6 @@ public class ApiApplicationSubmitDTO {
     @Pattern(regexp = "[A-Za-z0-9._:-]+", message = "externalRequestId 仅允许字母、数字与 . _ : -")
     private String externalRequestId;
 
-    /**
-     * 申请人类别：历史上由调用方传入；当前对外 API 通道只发医生个人客户端证书，
-     * 服务端一律按 PERSON 落库，本字段仅做协议兼容保留，传入值会被忽略。
-     */
-    @NotBlank(message = "applicantType 不能为空（INSTITUTION / PERSON）")
-    @Pattern(regexp = "INSTITUTION|PERSON", message = "applicantType 只能是 INSTITUTION 或 PERSON")
-    private String applicantType;
-
     @NotBlank(message = "applicantName 不能为空")
     @Size(max = 64, message = "applicantName 不超过64字符")
     private String applicantName;
@@ -80,7 +72,7 @@ public class ApiApplicationSubmitDTO {
     private String externalDeptName;
 
     /**
-     * 对外 API 通道只发医生个人客户端证书，applicantType 由服务端强制为 PERSON，本字段不再参与身份校验。
+     * 对外 API 通道只发医生个人客户端证书，身份锚点固定为工号。
      */
     @AssertTrue(message = "对外 API 通道必须携带 externalEmployeeCode（工号）")
     public boolean isPersonIdentified() {

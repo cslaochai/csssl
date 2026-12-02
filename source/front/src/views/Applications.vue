@@ -50,9 +50,6 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column class-name="cell-mono" label="申请单号" prop="applyNo" show-overflow-tooltip width="180"/>
-        <el-table-column label="申请人类别" width="100">
-          <template #default="{ row }">{{ row.applicantType === 'INSTITUTION' ? '单位' : '个人' }}</template>
-        </el-table-column>
         <el-table-column label="申请人" min-width="140" prop="applicantName" show-overflow-tooltip/>
         <el-table-column label="所属公司" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ companyNames[row.companyUscc] || row.companyUscc || '-' }}</template>
@@ -133,15 +130,8 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="申请人类别" required>
-          <el-radio-group v-model="submitForm.applicantType">
-            <el-radio-button value="INSTITUTION">单位</el-radio-button>
-            <el-radio-button value="PERSON">个人</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
         <el-form-item label="申请人/公司名称" required>
-          <el-input v-model="submitForm.applicantName"
-                    :placeholder="submitForm.applicantType === 'INSTITUTION' ? '如 医保前置系统/结算经办' : '如 张三'"/>
+          <el-input v-model="submitForm.applicantName" placeholder="如 张三"/>
         </el-form-item>
         <el-form-item label="证书模板" required>
           <el-select v-model="submitForm.templateId" placeholder="选择证书模板" style="width: 100%">
@@ -203,9 +193,6 @@
       <el-descriptions :column="2" border>
         <el-descriptions-item label="申请单号">{{ detail?.applyNo }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
-        <el-descriptions-item label="申请人类别">
-          {{ detail?.applicantType === 'INSTITUTION' ? '单位' : '个人' }}
-        </el-descriptions-item>
         <el-descriptions-item label="申请人">{{ detail?.applicantName }}</el-descriptions-item>
         <el-descriptions-item label="所属公司">
           {{ companyNames[detail?.companyUscc] || detail?.companyUscc || '-' }}
@@ -309,7 +296,7 @@ const urging = ref(false)
 const submitting = ref(false)
 
 const submitForm = reactive({
-  applicantType: 'PERSON', applicantName: '', templateId: null,
+  applicantName: '', templateId: null,
   subjectDn: '', san: '', publicKeyPem: '', description: ''
 })
 
@@ -395,7 +382,7 @@ function onSubmitCompanyChange() {
 
 function openSubmit() {
   Object.assign(submitForm, {
-    applicantType: 'PERSON', applicantName: '', templateId: null,
+    applicantName: '', templateId: null,
     subjectDn: '', san: '', publicKeyPem: '', description: ''
   })
   submitCompany.value = query.companyUscc
