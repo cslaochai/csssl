@@ -78,21 +78,18 @@
 
 ## 清库重建（历史数据清零）
 
-- 库表结构**不自动建**（`sql.init` 未开启）：清库后必须手工执行 `source/ssl_backend/db/` 下的脚本。
-- ⚠️ **运维脚本一律放 `source/ssl_backend/db/`**，不要放 `src/main/resources/db/`：maven resources 插件会把 `target/classes/db/` 整目录**覆盖**回 resources，放那儿的脚本会被静默删掉。（`src/main/resources/db/` 只留 `schema.sql`，应用启动要读它。）
-- **一键脚本**（推荐）：`bash source/ssl_backend/db/reset-dev-db.sh [host] [port] [db] [user]`
-  → ① `reset.sql` DROP 全部 21 张业务表 → ② 导入 `schema.sql` 重建 18 张表 + 种子 → ③ `init-key-admins.sql` 建 5 名平台级密钥管理员 → ④ 清空磁盘 `store-dir`。
-  口令经环境变量 `MYSQL_PWD` 传入（不出现在命令行里）；需 PATH 中有 mysql 客户端。
-- **纯 SQL**：`mysql -h <host> -u <user> -p <db> < source/ssl_backend/db/reset.sql`，再导入 `schema.sql`。
-- ⚠️ **`reset.sql` 会连用户账号一起删**。只清业务数据、保留账号 → 改用 `db/reset-keep-users.sql`（保留 `ssl_sys_user` / `ssl_sys_role` / `ssl_role_perm`）。
-- 🔁 **保留历史数据只做结构升级**（不改口径的常规发版不要跑它）：`db/migrate-actor-user-id.sql` —— 幂等可重跑，给业务表加 `*_user_id` + 姓名快照、把账号列的数据搬过去后 DROP 旧列，补 6 个通用审计列与 `ssl_audit_log.sign_ver`，最后删 `ssl_sys_user.company_uscc`。清库路线（`reset.sql` + `schema.sql`）与迁移路线二选一，别混着跑。
+- 库表结构**不自动建**（`sql.init=never`）。**源在 docs、入口在 db**：结构按业务域维护在 `docs/01-初始化DDL/NN-模块（细分）.sql`（13 个模块 / 75 张表），种子在 `docs/02-铺底基础数据/*/00_import.sql`；`source/ssl_backend/db/` 下的 `schema.sql`、`reset*.sql`、`data/init-dml.sql`、`init-key-admins.sql` 都是**产物**，由 `bash source/ssl_backend/db/build-from-docs.sh` 合并生成，**不要直接改**。`src/main/resources/db/` 不放任何脚本（maven resources 会把 `target/classes/db/` 整目录覆盖回 resources）。
+- **首次建库**：`CREATE DATABASE ssl_ca ... utf8mb4_0900_ai_ci` → `mysql ... < db/schema.sql` → `db/data/init-dml.sql` → `db/init-key-admins.sql`。说明见 `source/ssl_backend/db/README.md`。
+- **一键重建（dev）**：`MYSQL_PWD=*** bash source/ssl_backend/db/reset-dev-db.sh -y` → 建库 → `reset.sql`（DROP 全部）→ `schema.sql` → 种子 → 清空 `store-dir`。只清业务数据用 `db/reset-keep-users.sql`（清 68 张业务表，保留种子与平台账号）。
+- 表清单、模块分布与「现有 / 补齐」标注见 `docs/00-开发文档/107-数据库表清单.md`。
+- ⚠️ **增量改造不再单列 alter 脚本**：2026-12-10 已把历史 alter（`sign_public_key`、`kek_id`、`push_outbox`）并入基线 DDL；改结构 = 改模块 `.sql` → 重跑 `build-from-docs.sh` → 同步 `107-数据库表清单.md`。
 - ⚠️ **清库前必须先备份**（库 + 磁盘 `master.key`）：
   - 备份库：导出为 SQL（结构+数据）即可回灌；但 `cert_pem` 等 PEM 文本含真实换行，回灌时 INSERT 语句**跨多行**，须累积到以 `);` 结尾才算一条。
   - 备份 `store-dir/master.key`：旧 `ssl_key_vault` 密文依赖它，丢了旧私钥**永久解不开**。
   - 回灌时若角色编码改造过（如 `TENANT_ADMIN` → `COMPANY_ADMIN`），须先改 `ssl_sys_user.role_code`，再把旧角色的权限点按映射并入新角色，最后删旧角色档案。
 - ⚠️ **磁盘必须一起清**（`store-dir`，默认 `ssl_backend/data/certs`）：残留的**旧根CA Shamir 份额文件**会被 `doEnsureRootShares` 的"5 份齐全"判据误命中 → 新公司拿到旧根私钥的份额 → 后续贴份额解封时签名挑战必然失败（"份额重组密钥与根证书不匹配"）。已修 `CaService.doClearShareFiles`，但清库时清盘仍是首选。
-- 🔑 **「新建公司」的保管人下拉必须先有 5 个 KEY_ADMIN 账号**，否则下拉为空、根本建不了公司（`db/init-key-admins.sql` 建 keyman1~5 / 口令 123456 / 平台级）。
+- 🔑 **「新建公司」的保管人下拉必须先有 5 个 KEY_ADMIN 账号**，否则下拉为空、根本建不了公司（`docs/02-铺底基础数据/01-系统基础（角色·权限·账号）/ssl_sys_user.sql` 建 keyman1~5 / 口令 123456 / 平台级）。
   根因：下拉只认 KEY_ADMIN 角色（分权制衡，排除系统管理员等冲突角色）；而**建公司时该公司账号尚不存在** → 只能指定**平台级**账号（`company_uscc = NULL`）。公司建好后可在「公司详情 → 重新指定保管人」改指为公司自有账号。
-- 清库后启动后端会自动播种：`admin/123456` + 12 个预置角色 + 角色授权 + 3 个内置证书模板；**公司需手工新建**（新建即建独立根CA + SUB_CA + 5 份门限份额）。
+- 清库后启动后端会自动播种：`admin/123456` + 11 个预置角色 + 角色授权 + 3 个内置证书模板；**公司需手工新建**（新建即建独立根CA + SUB_CA + 5 份门限份额）。
 - 旧根私钥文件丢失时，启动会**自愈重建**主域根CA + SUB_CA + 5 份份额（落 `data/certs/companies/{uscc}/`）；`DataInitializer` 会按"法定上限"裁剪越界授权。两者都是正常行为，看到数量变化不必惊慌。
 - 造测试用统一社会信用代码时注意 GB 32100 字符集**不含 I/O/S/V/Z**，末位校验码 = `(31 - 加权和 mod 31) mod 31`。

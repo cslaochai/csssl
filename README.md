@@ -98,10 +98,15 @@ csssl/
 │   │       │   ├── util/          # CertUtil KeyVault Sm2Util Sm4Util PemUtil JwtUtil TenantScope
 │   │       │   ├── entity/ enums/ mapper/ dto/ config/ common/
 │   │       │   └── CssslApplication.java
-│   │       └── resources/db/schema.sql   # 幂等建表脚本（手工执行，启动零 DDL）
+│   │       └── resources/        # application*.yml（启动零 DDL）
+│   ├── ssl_backend/db/       # 建库/种子/清库脚本（由 docs 合并生成，见 db/README.md）
 │   └── front/                # 管理后台（Vite 端口 5175）
 │       └── src/views/        # Dashboard / Applications / Certs / Crl / Ocsp / RootCa / Tenants / Templates / Users / Roles / Audit / Tsa
-├── docs/                     # 使用手册、厂商差距分析、KMC 豁免声明等
+├── docs/
+│   ├── 00-开发文档/           # 需求 / 架构 / 详细设计 / 模块拆分方案 / 107-数据库表清单
+│   ├── 01-初始化DDL/          # 13 个业务域模块脚本，全库 75 张表
+│   ├── 02-铺底基础数据/        # 角色·权限·账号 / 证书模板 / 流程定义（按模块目录 00_import.sql）
+│   └── 03-运维脚本/           # 清库重建等运维动作
 └── README.md
 ```
 
@@ -110,8 +115,14 @@ csssl/
 前置：MySQL（账号密码可用环境变量覆盖），JDK 21，Node 18+。
 
 ```bash
-# 1. 首次：手工在库执行建表脚本（幂等可重复跑；系统启动不执行任何 DDL）
-mysql -h <host> -u <user> -p ssl_ca < source/ssl_backend/src/main/resources/db/schema.sql
+# 1. 首次：建库 → 建表 → 铺底种子（系统启动不执行任何 DDL）
+mysql -h <host> -u <user> -p -e "CREATE DATABASE ssl_ca DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+mysql --default-character-set=utf8mb4 -h <host> -u <user> -p ssl_ca < source/ssl_backend/db/schema.sql
+mysql --default-character-set=utf8mb4 -h <host> -u <user> -p ssl_ca < source/ssl_backend/db/data/init-dml.sql
+mysql --default-character-set=utf8mb4 -h <host> -u <user> -p ssl_ca < source/ssl_backend/db/init-key-admins.sql
+
+# 重建环境（dev）：DROP 全部表 + 重灌结构种子 + 清空密钥目录
+MYSQL_PWD='***' bash source/ssl_backend/db/reset-dev-db.sh -y
 
 # 2. 后端（Maven 多模块父工程：sdk / common / system / workflow / ca / web，只有 web 产可执行 jar）
 cd source/ssl_backend
@@ -221,7 +232,7 @@ npm run dev                  # http://localhost:5175
 - **私钥加密落库**：平台自有密钥 SM4 加密存 `ssl_key_vault`，旧密钥文件首访自动迁移；医生/申请方私钥永不入库
 - **增量 CRL（dCRL）**：带 DeltaCRLIndicator，只发布自最近全量以来新增条目；CRL 按"吊销集合指纹"判重（内容未变不递增编号）；每日定时发布，依赖方全量+增量合并同步
 - **审计链**：全部敏感操作落 `ssl_audit_log`，每条 SM3withSM2 签名 + SM3 哈希链（改一条即断链，删中间记录由链对账检出）；归档导出 CSV + 报告签名
-- **启动零 DDL**：表结构只允许手工执行 `db/schema.sql`（幂等），启动不重建表结构；行数据由 DataInitializer 幂等播种
+- **启动零 DDL**：表结构只允许手工执行 `docs/01-初始化DDL/` 下的 13 个模块脚本（按 01→13 顺序），启动不重建表结构；行数据由 DataInitializer 幂等播种；清库用 `docs/03-运维脚本/01-清库重建（dev）.sql`
 - **国密支持**：SM2 签发（sm2p256v1 / SM3withSM2）、SM4 对称加解密、SM2 口令加密传输，与 openssl 国密工具链互通
 
 ## 生产期配置建议
