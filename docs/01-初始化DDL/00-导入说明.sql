@@ -10,9 +10,37 @@
 -- 二、建表：按文件名 01 → 13 顺序执行，单文件可重跑
 --   mysql --default-character-set=utf8mb4 -h <host> -u <user> -p ssl_ca < 01-系统基础（...）.sql
 --
--- 三、铺底种子：docs/02-铺底基础数据 下按目录执行 00_import.sql（账号角色权限 → 证书模板 → 流程定义）
+-- 三、铺底种子：进入 docs/02-铺底基础数据 下每个目录，按序号执行 00_import.sql
+--   01-系统基础（角色·权限·账号）  →  02-证书模板  →  03-工作流（流程定义·节点·跳转）
+--   →  04-系统参数  →  05-字典  →  06-菜单与权限点  →  07-证书策略与通知模板  →  08-定时任务
+--   每个数据文件先 TRUNCATE 再 INSERT，可重复执行；表间无外键，顺序只为阅读方便。
 --
--- 四、运行期自建：根CA / SUB_CA / 5 份门限份额 / TSA / 审计签名密钥 / 接入凭证由首次启动生成，不要手工 INSERT
+-- 四、要初始化的东西（按「谁负责造」分四类，对应 107 表清单的「初始化」列）
+--
+--   1) 种子数据：随建库一次性导入，人工维护，源在 docs/02-铺底基础数据
+--      ssl_sys_role                11 条
+--      ssl_role_perm              160 条
+--      ssl_sys_user                 6 条
+--      ssl_sys_menu                67 条
+--      ssl_sys_config              26 条
+--      ssl_sys_dict_type           10 条
+--      ssl_sys_dict_item           51 条
+--      ssl_cert_template            3 条
+--      ssl_cert_policy              1 条
+--      ssl_notify_template         12 条
+--      ssl_scheduled_job            3 条
+--      flow_definition              4 条
+--      flow_node                   16 条
+--      flow_skip                   12 条
+--
+--   2) 运行期自建：启动或创建公司时由代码生成，禁止手工 INSERT
+--      根CA / SUB_CA 证书、5 份 Shamir 门限份额、TSA 与审计签名密钥、ssl_key_vault 密文条目、
+--      接入方 AppKey/AppSecret、store-dir 下的 master.key（KEK）。换机或换目录等于换 KEK，旧密文即解不开。
+--
+--   3) 随业务产生：由业务动作与定时任务写入，不预置（申请单、证书、CRL/CRL 条目、OCSP/TSA 请求日志、
+--      消息、审计哈希链、风险事件、接口调用与对账、工作流实例与待办、统计日报、任务执行记录、备份记录）
+--
+--   4) 不归 SQL 管：Redis 会话/限流键、网关路由与证书、反向代理 OCSP 缓存、容器环境变量 SSL_STORE_DIR
 --
 -- 五、模块与表数
 --   01-系统基础（用户·角色·权限·菜单·参数·字典·附件）  →  10 张

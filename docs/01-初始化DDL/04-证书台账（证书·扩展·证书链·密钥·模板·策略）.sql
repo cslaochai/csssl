@@ -138,16 +138,14 @@ CREATE TABLE `ssl_cert_key` (
 -- ----------------------------
 CREATE TABLE `ssl_cert_policy` (
   `id` bigint NOT NULL AUTO_INCREMENT,
-  `policy_oid` varchar(64) NOT NULL COMMENT '策略 OID（如 1.2.156.112562.1.1.1）',
-  `policy_name` varchar(100) NOT NULL COMMENT '策略名称（设备证书策略/人员证书策略/二级CA策略）',
-  `policy_level` tinyint NOT NULL DEFAULT '1' COMMENT '适用层级：1-设备(SSL) 2-人员(签名) 3-二级CA 4-根CA',
+  `policy_oid` varchar(64) NOT NULL COMMENT '策略 OID（如 1.2.156.112562.2.2.15）',
+  `policy_name` varchar(100) NOT NULL COMMENT '策略名称（通用证书策略/二级CA策略）',
+  `cert_types` varchar(64) DEFAULT NULL COMMENT '适用证书类型（CSV：SERVER,CLIENT；同一 OID 可被多类模板共用）',
   `cps_uri` varchar(200) DEFAULT NULL COMMENT 'CPS 说明地址（证书策略扩展 qualifier）',
   `user_notice` varchar(500) DEFAULT NULL COMMENT '用户须知文本',
   `standard_ref` varchar(100) DEFAULT NULL COMMENT '依据标准（GM/T 0034-2014 等）',
-  `key_usage` varchar(64) DEFAULT NULL COMMENT '该策略要求的 KeyUsage',
-  `ext_key_usage` varchar(64) DEFAULT NULL COMMENT '该策略要求的 EKU',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用',
-  `remark` varchar(200) DEFAULT NULL COMMENT '说明',
+  `remark` varchar(200) DEFAULT NULL COMMENT '说明（KeyUsage/EKU 由模板定义，策略只登记 OID 与 CPS）',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID（ssl_sys_user.id）',
   `created_by_name` varchar(64) DEFAULT NULL COMMENT '创建人真实姓名',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -156,7 +154,7 @@ CREATE TABLE `ssl_cert_policy` (
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_policy_oid` (`policy_oid`),
-  KEY `idx_policy_level` (`policy_level`,`status`)
+  KEY `idx_policy_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='证书策略 OID 台账（策略与模板解耦，模板引用 OID）';
 
 -- ----------------------------

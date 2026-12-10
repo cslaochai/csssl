@@ -8,7 +8,7 @@
 -- ============================================================
 -- csssl 清库重建（仅 dev）
 --
--- 做什么：清空全部业务表，保留铺底种子（角色/权限/证书模板/流程定义/平台账号）。
+-- 做什么：清空全部业务表，保留铺底种子（角色/权限/账号/菜单/参数/字典/证书模板/策略/通知模板/定时任务/流程定义）。
 -- 清完重启后端：DataInitializer 重建根CA + SUB_CA + 5 份门限份额；公司需手工新建。
 -- 注意：① 清库前先备份库 + store-dir 下的 master.key（旧密文只认旧 KEK）；
 --       ② 磁盘 store-dir 建议一并清空，残留旧根CA份额会让新公司拿到错份额；
@@ -16,10 +16,6 @@
 -- ============================================================
 SET FOREIGN_KEY_CHECKS=0;
 
-TRUNCATE TABLE `ssl_sys_menu`;
-TRUNCATE TABLE `ssl_sys_config`;
-TRUNCATE TABLE `ssl_sys_dict_type`;
-TRUNCATE TABLE `ssl_sys_dict_item`;
 TRUNCATE TABLE `ssl_sys_attachment`;
 TRUNCATE TABLE `ssl_user_session`;
 TRUNCATE TABLE `ssl_user_login_log`;
@@ -41,7 +37,6 @@ TRUNCATE TABLE `ssl_ca_cert`;
 TRUNCATE TABLE `ssl_cert_extension`;
 TRUNCATE TABLE `ssl_cert_chain`;
 TRUNCATE TABLE `ssl_cert_key`;
-TRUNCATE TABLE `ssl_cert_policy`;
 TRUNCATE TABLE `ssl_cert_download_log`;
 TRUNCATE TABLE `ssl_cert_op_ticket`;
 TRUNCATE TABLE `ssl_cert_revoke_record`;
@@ -68,7 +63,6 @@ TRUNCATE TABLE `ssl_audit_checkpoint`;
 TRUNCATE TABLE `ssl_audit_export_task`;
 TRUNCATE TABLE `ssl_risk_event`;
 TRUNCATE TABLE `ssl_message`;
-TRUNCATE TABLE `ssl_notify_template`;
 TRUNCATE TABLE `ssl_notify_send_log`;
 TRUNCATE TABLE `ssl_push_outbox`;
 TRUNCATE TABLE `ssl_push_subscription`;
@@ -81,7 +75,6 @@ TRUNCATE TABLE `flow_his_task`;
 TRUNCATE TABLE `flow_user`;
 TRUNCATE TABLE `ssl_workflow_biz`;
 TRUNCATE TABLE `ssl_stat_daily`;
-TRUNCATE TABLE `ssl_scheduled_job`;
 TRUNCATE TABLE `ssl_job_run_log`;
 TRUNCATE TABLE `ssl_backup_record`;
 

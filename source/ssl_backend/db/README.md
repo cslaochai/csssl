@@ -4,14 +4,14 @@
 
 ```
 docs/01-初始化DDL/NN-模块（细分）.sql    ← 改结构改这里（13 个业务域，75 张表）
-docs/02-铺底基础数据/*/00_import.sql     ← 改种子改这里
+docs/02-铺底基础数据/*/00_import.sql     ← 改种子改这里（8 个目录：系统基础·证书模板·工作流·系统参数·字典·菜单与权限点·证书策略与通知模板·定时任务）
 docs/03-运维脚本/01-清库重建（dev）.sql  ← 改清库口径改这里
                 ↓  bash source/ssl_backend/db/build-from-docs.sh
 db/schema.sql            全量建表（75 张）
 db/reset.sql             DROP 全部表（连账号）
-db/reset-keep-users.sql  清业务表，保留种子与平台账号
+db/reset-keep-users.sql  清 61 张业务表，保留 14 张种子表与平台账号
 db/init-key-admins.sql   平台级账号 admin + keyman1~5
-db/data/init-dml.sql     种子：角色·权限·证书模板·流程定义
+db/data/init-dml.sql     种子：角色·权限·菜单·参数·字典·模板·策略·通知·定时任务·流程定义
 ```
 
 **不要直接改产物**——下一次 `build-from-docs.sh` 会把它覆盖掉。

@@ -41,7 +41,7 @@ CREATE TABLE `ssl_scheduled_job` (
   `job_name` varchar(100) NOT NULL COMMENT '任务名称',
   `job_group` varchar(32) NOT NULL DEFAULT 'DEFAULT' COMMENT '任务分组：CA/CRL/OCSP/TSA/RA/API/OPS',
   `cron_expr` varchar(64) NOT NULL COMMENT 'Cron 表达式',
-  `handler_bean` varchar(128) NOT NULL COMMENT '执行 Bean（spring bean 名）',
+  `handler_ref` varchar(128) NOT NULL COMMENT '实现引用（类#方法，如 com.csssl.service.CrlService#dailyRefresh；或 spring bean 名）',
   `params_json` varchar(1000) DEFAULT NULL COMMENT '任务参数 JSON',
   `allow_concurrent` tinyint NOT NULL DEFAULT '0' COMMENT '1-允许并发 0-单实例串行（多实例部署必需）',
   `misfire_policy` varchar(16) NOT NULL DEFAULT 'RUN_ONCE' COMMENT '错过触发策略：RUN_ONCE/SKIP',
