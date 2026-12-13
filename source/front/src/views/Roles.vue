@@ -13,12 +13,6 @@
                 @keyup.enter="handleSearch"
             />
           </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="query.status" clearable placeholder="全部" style="width: 120px" @change="handleSearch">
-              <el-option :value="1" label="启用"/>
-              <el-option :value="0" label="停用"/>
-            </el-select>
-          </el-form-item>
           <el-form-item>
             <el-button :icon="Search" type="primary" @click="handleSearch">搜索</el-button>
             <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -230,7 +224,7 @@ import {savePerms, saveRoleName} from '@/lib/perm'
 
 const loading = ref(false)
 const rows = ref([])
-const query = reactive({keyword: '', status: '', pageNo: 1, pageSize: DEFAULT_PAGE_SIZE})
+const query = reactive({keyword: '', pageNo: 1, pageSize: DEFAULT_PAGE_SIZE})
 
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
 
