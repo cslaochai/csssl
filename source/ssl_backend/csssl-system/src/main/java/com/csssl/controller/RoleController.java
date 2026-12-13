@@ -35,9 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 角色配置接口（GM/T 0034 §8.1.3 多级管理员 / §10.1 分权制衡）。
@@ -67,7 +65,7 @@ public class RoleController {
     private final AuditService auditService;
 
     /**
-     * 角色列表（含账号数、已授权数；供角色配置页与账号页角色下拉）
+     * 角色列表（供角色配置页与账号页角色下拉）
      */
     @PostMapping("/list")
     public Result<List<RoleVO>> list() {
@@ -75,8 +73,6 @@ public class RoleController {
                 .orderByAsc(SysRole::getSortOrder).orderByAsc(SysRole::getId));
         List<RoleVO> rows = new ArrayList<>();
         for (SysRole role : roles) {
-            Long userCount = userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-                    .eq(SysUser::getRoleCode, role.getRoleCode()));
             RoleVO vo = new RoleVO();
             vo.setId(role.getId());
             vo.setRoleCode(role.getRoleCode());
@@ -86,45 +82,9 @@ public class RoleController {
             vo.setStatus(role.getStatus());
             vo.setBuiltin(role.getBuiltin());
             vo.setCreatedAt(role.getCreatedAt());
-            vo.setUserCount(userCount == null ? 0 : userCount);
-            fillPermCounts(vo, role.getRoleCode());
             rows.add(vo);
         }
         return Result.success("查询成功", rows);
-    }
-
-    /**
-     * 统计角色的授权数量（生效值）：与 {@link PermissionService#effective} 同口径，
-     * 目录外的幽灵权限点与超出法定边界的权限点一律不计入，保证列表数字、详情清单、实际生效三者一致。
-     */
-    private void fillPermCounts(RoleVO vo, String roleCode) {
-        Set<String> configured = new LinkedHashSet<>(permissionService.configured(roleCode));
-        Set<String> max = PermissionCatalog.statutoryMax(roleCode);
-        int menu = 0, action = 0, maxMenu = 0, maxAction = 0;
-        for (PermissionCatalog.PermDef def : PermissionCatalog.all()) {
-            boolean isMenu = PermissionCatalog.TYPE_MENU.equals(def.type());
-            boolean inBound = max.contains(def.code());
-            if (inBound) {
-                if (isMenu) {
-                    maxMenu++;
-                } else {
-                    maxAction++;
-                }
-                if (configured.contains(def.code())) {
-                    if (isMenu) {
-                        menu++;
-                    } else {
-                        action++;
-                    }
-                }
-            }
-        }
-        vo.setPermCount(menu + action);
-        vo.setMaxPermCount(maxMenu + maxAction);
-        vo.setMenuCount(menu);
-        vo.setMaxMenuCount(maxMenu);
-        vo.setActionCount(action);
-        vo.setMaxActionCount(maxAction);
     }
 
     /**

@@ -54,39 +54,4 @@ public class RoleVO {
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
-
-    /**
-     * 该角色账号数
-     */
-    private long userCount;
-
-    /**
-     * 已配置权限点数（生效值：已剔除越界与目录外权限点）
-     */
-    private int permCount;
-
-    /**
-     * 法定权限上限数
-     */
-    private int maxPermCount;
-
-    /**
-     * 已授权菜单数（生效值）
-     */
-    private int menuCount;
-
-    /**
-     * 法定可授菜单数
-     */
-    private int maxMenuCount;
-
-    /**
-     * 已授权按钮数（生效值）
-     */
-    private int actionCount;
-
-    /**
-     * 法定可授按钮数
-     */
-    private int maxActionCount;
 }

@@ -77,26 +77,6 @@
               type="textarea"
           />
         </el-form-item>
-        <el-form-item label="排序号">
-          <el-input-number v-model="editForm.sortOrder" :max="999" :min="0" controls-position="right"/>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-switch
-              v-model="editForm.status"
-              :active-value="1"
-              :disabled="editForm.roleCode === 'ADMIN'"
-              :inactive-value="0"
-              active-text="启用"
-              inactive-text="停用"
-          />
-          <div class="form-hint">
-            {{
-              editForm.roleCode === 'ADMIN'
-                  ? '系统管理员角色不可停用（避免无人可管理角色与账号）'
-                  : '停用后该角色账号立即不可登录，已登录会话下一次请求即失效'
-            }}
-          </div>
-        </el-form-item>
       </el-form>
       <template #footer>
         <div class="dialog-footer">
@@ -181,7 +161,6 @@
         <div v-for="g in detailPerm.groups" :key="g.group" class="detail-perm-group">
           <div class="detail-perm-group-title">
             <span>{{ g.group }}</span>
-            <span class="detail-perm-group-count">{{ g.granted.length }}/{{ g.total }}</span>
           </div>
           <div class="detail-perm-tags">
             <el-tag
@@ -230,12 +209,7 @@ const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
 
 const filteredRows = computed(() => {
   const kw = query.keyword.trim().toLowerCase()
-  const hasStatus = query.status === 0 || query.status === 1
-  return rows.value.filter(r => {
-    if (kw && !`${r.roleCode} ${r.roleName}`.toLowerCase().includes(kw)) return false
-    if (hasStatus && r.status !== query.status) return false
-    return true
-  })
+  return rows.value.filter(r => !kw || `${r.roleCode} ${r.roleName}`.toLowerCase().includes(kw))
 })
 const pageRows = computed(() => {
   const start = (query.pageNo - 1) * query.pageSize
@@ -247,7 +221,7 @@ const editVisible = ref(false)
 const editSubmitting = ref(false)
 const detailVisible = ref(false)
 const detail = ref(null)
-const editForm = reactive({roleCode: '', roleName: '', roleDesc: '', sortOrder: 0, status: 1})
+const editForm = reactive({roleCode: '', roleName: '', roleDesc: ''})
 
 // ===== 权限配置 =====
 const permVisible = ref(false)
@@ -279,7 +253,6 @@ function handleSearch() {
 
 function handleReset() {
   query.keyword = ''
-  query.status = ''
   query.pageNo = 1
 }
 
@@ -296,9 +269,7 @@ function openEdit(row) {
   Object.assign(editForm, {
     roleCode: row.roleCode,
     roleName: row.roleName,
-    roleDesc: row.roleDesc || '',
-    sortOrder: row.sortOrder ?? 0,
-    status: row.status
+    roleDesc: row.roleDesc || ''
   })
   editVisible.value = true
 }
@@ -361,9 +332,7 @@ async function onSaveEdit() {
   try {
     await updateRole(editForm.roleCode, {
       roleName: editForm.roleName.trim(),
-      roleDesc: editForm.roleDesc.trim(),
-      sortOrder: String(editForm.sortOrder ?? 0),
-      status: String(editForm.status)
+      roleDesc: editForm.roleDesc.trim()
     })
     ElMessage.success('角色已更新')
     editVisible.value = false
@@ -482,33 +451,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.cell-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.perm-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: #606266;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.perm-count b {
-  color: #c45656;
-  font-weight: 600;
-}
-
-.perm-count b.perm-full {
-  color: var(--his-primary, #0b4f8a);
-}
-
-.perm-count-sep {
-  color: #c0c4cc;
-}
-
 .detail-perm-head {
   display: flex;
   align-items: center;
@@ -520,16 +462,6 @@ onMounted(load)
   font-size: 14px;
   font-weight: 600;
   color: #303133;
-}
-
-.detail-perm-stat {
-  font-size: 12px;
-  color: #606266;
-  font-variant-numeric: tabular-nums;
-}
-
-.detail-perm-stat b {
-  color: var(--his-primary, #0b4f8a);
 }
 
 .detail-perm-wrap {
@@ -553,13 +485,6 @@ onMounted(load)
   font-weight: 600;
   color: #303133;
   margin-bottom: 6px;
-}
-
-.detail-perm-group-count {
-  font-size: 12px;
-  font-weight: 400;
-  color: #909399;
-  font-variant-numeric: tabular-nums;
 }
 
 .detail-perm-tags {
