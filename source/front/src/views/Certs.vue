@@ -64,7 +64,6 @@
           </el-form-item>
         </el-form>
         <div class="query-actions">
-          <el-button :icon="EditPen" @click="goApply">证书申请</el-button>
           <el-tag v-if="query.expiringDays" closable type="warning" @close="clearExpiring">30天内到期</el-tag>
         </div>
       </div>
@@ -143,9 +142,6 @@
       </el-table>
       <div v-if="!loading && !rows.length" class="empty-tip">
         <div>{{ emptyText }}</div>
-        <el-button v-if="showApplyGuide" class="empty-apply" link type="primary" @click="goApply">
-          去提交证书申请
-        </el-button>
       </div>
       <div ref="footerRef" class="list-footer">
         <el-pagination
@@ -353,11 +349,11 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {ArrowDown, EditPen, Refresh, Search} from '@element-plus/icons-vue'
-import {useRouter} from 'vue-router'
+import {ArrowDown, Refresh, Search} from '@element-plus/icons-vue'
 import {
   downloadCertPem,
   downloadCertZip,
+  downloadEvidenceZip,
   downloadKeyPem,
   exportCertP12,
   getCert,
@@ -374,7 +370,6 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 // 按钮权限点与后端接口校验一一对应；旧会话（无权限缓存）回退角色判断，服务端仍强校验
 const role = localStorage.getItem('role') || ''
 const permLoaded = permReady()
-const router = useRouter()
 const canDownloadCert = permLoaded ? hasPerm('cert:download') : role === 'OPERATOR'
 const canDownloadKey = permLoaded ? hasPerm('cert:key:download') : role === 'KEY_ADMIN'
 
@@ -426,16 +421,11 @@ const showEmployeeNo = computed(() => detail.value?.certSource !== 'IMPORTED'
 const showSan = computed(() => detail.value?.certType !== 'CLIENT'
     && (!!detail.value?.san || detail.value?.certType === 'SERVER'))
 
-// 空态分两种：筛过条件是「没有匹配」，什么都没筛是「还没有证书」并给出办理入口
+// 空态分两种：筛过条件是「没有匹配」，什么都没筛是「还没有证书」
 const hasFilter = computed(() => !!(query.companyUscc || query.keyword || query.status || query.certType || query.expiringDays))
 const emptyText = computed(() => hasFilter.value
     ? '暂无匹配的证书，换个类型或清空筛选试试'
-    : '还没有证书记录。人员签名证书（客户端）与系统/前置机通信证书（服务端）都要先在「证书申请」提交、审批通过后才签发，签出后就会出现在这里')
-const showApplyGuide = computed(() => !hasFilter.value)
-
-function goApply() {
-  router.push('/applications')
-}
+    : '还没有证书记录。人员签名证书（客户端）与系统/前置机通信证书（服务端）在 RA 申请审批通过后签发，签出后就会出现在这里')
 
 function typeText(t) {
   return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA', ROOT: '根CA'}[t] || t
@@ -613,6 +603,8 @@ function certActions(row) {
   if (row.certSource === 'IMPORTED') return acts
   // 导出 ZIP 是把证书交付业务系统「接着用」，只对仍在有效期内的终端证书有意义
   if (canDownloadCert && isLeaf && usable) acts.push({label: '导出ZIP', run: () => onDownloadZip(row)})
+  // 举证材料包：面向司法鉴定 / 第三方留档，本院签发的证书任何状态都可导出（历史验签同样需要）
+  if (canDownloadCert) acts.push({label: '导出举证包', run: () => onDownloadEvidence(row)})
   // 私钥类动作只对 CA 侧落了私钥的证书开放（RA 签发的私钥由申请人自持，CA 无钥可下载）
   if (canDownloadKey && row.keyHeld && row.status !== 'REVOKED') {
     acts.push({label: '下载私钥', run: () => onDownloadKey(row)})
@@ -833,6 +825,17 @@ async function onDownloadZip(row) {
   }
 }
 
+// 导出 CA 举证材料包（ZIP，不加密）：证书链/公钥/签发记录/审批轨迹/状态/CRL 引用/缺口说明，供司法鉴定离线核对
+async function onDownloadEvidence(row) {
+  try {
+    const blob = await downloadEvidenceZip(row.id)
+    downloadBlob(blob, `${row.subjectCn}-trust.zip`)
+    ElMessage.success('CA 举证材料包已导出（未加密，不含私钥）')
+  } catch (e) {
+    // 错误由拦截器提示
+  }
+}
+
 async function onDownloadKey(row) {
   try {
     const pem = await downloadKeyPem(row.id)
@@ -947,10 +950,6 @@ onMounted(async () => {
 
 .text-quiet {
   color: #94a3b8 !important;
-}
-
-.empty-apply {
-  margin-top: 8px;
 }
 
 .mono-wrap {

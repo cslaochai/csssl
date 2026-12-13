@@ -4,20 +4,26 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.csssl.config.CssslProperties;
 import com.csssl.dto.PublicKeyIssueDTO;
+import com.csssl.entity.ApplicationTrail;
 import com.csssl.entity.CaCert;
 import com.csssl.entity.CaCompany;
+import com.csssl.entity.CertApplication;
 import com.csssl.entity.CertTemplate;
+import com.csssl.entity.CrlState;
 import com.csssl.entity.LoginUser;
 import com.csssl.entity.SysUser;
 import com.csssl.mapper.CaCertMapper;
-import com.csssl.mapper.CompanyMapper;
+import com.csssl.mapper.CertApplicationMapper;
 import com.csssl.mapper.CertTemplateMapper;
+import com.csssl.mapper.CompanyMapper;
+import com.csssl.mapper.CrlStateMapper;
 import com.csssl.mapper.SysUserMapper;
 import com.csssl.service.CaSystemService;
 import com.csssl.util.CertUtil;
 import com.csssl.util.PemUtil;
 import com.csssl.vo.CertOverviewVO;
 import com.csssl.vo.CertVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.asn1.x500.AttributeTypeAndValue;
@@ -36,8 +42,10 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,6 +81,10 @@ public class CertService {
     private final CompanyService companyService;
     private final CssslProperties props;
     private final AuditService auditService;
+    private final CertApplicationMapper applicationMapper;
+    private final ApplicationTrailService trailService;
+    private final CrlStateMapper crlStateMapper;
+    private final ObjectMapper objectMapper;
 
     /**
      * 证书行归属公司（A1 加列前的语义兜底：空=default，存量行由 DDL 默认值归位 default）
@@ -528,6 +540,217 @@ public class CertService {
             throw new IllegalStateException("生成证书压缩包失败：" + e.getMessage(), e);
         }
         return bos.toByteArray();
+    }
+
+    /**
+     * 举证材料包（ZIP，不加密）：CA 原始台账口径，供第三方 / 司法鉴定机构离线核对证书信任链。
+     *
+     * <p>包内仅公钥材料，不含任何私钥；本包是 CA 侧信任证明，病历内容证据由 HIS 侧证据包提供，举证时两包一并提交。
+     * 条目名强制 ASCII（序列号溯源），JSON 内时间字段统一格式化为字符串，避免 LocalDateTime 序列化问题。</p>
+     */
+    public byte[] evidenceZipBytes(Long id) {
+        CaCert row = findById(id);
+        String company = companyOf(row);
+
+        // 反向定位申请单：application.issuedCertId 单向关联证书
+        CertApplication app = applicationMapper.selectOne(new LambdaQueryWrapper<CertApplication>()
+                .eq(CertApplication::getIssuedCertId, row.getId()));
+        List<ApplicationTrail> trails = app == null ? List.of() : trailService.listByApplication(app.getId());
+        CrlState crl = crlStateMapper.selectByCompanyAndSystem(company, row.getSystemName());
+
+        String chainPem = certPem(id);
+        String publicKeyPem = resolvePublicKeyPem(row, app);
+
+        Map<String, Object> manifest = new LinkedHashMap<>();
+        manifest.put("packageType", "CA-TRUST-EVIDENCE");
+        manifest.put("exportTime", fmtTime(LocalDateTime.now()));
+        manifest.put("certificate", certBlock(row));
+        if (app != null) {
+            manifest.put("application", appBlock(app));
+        }
+        Map<String, Object> chain = new LinkedHashMap<>();
+        chain.put("chainPresent", !chainPem.isBlank());
+        chain.put("leafSubjectCn", str(row.getSubjectCn()));
+        chain.put("issuerCn", str(row.getIssuerCn()));
+        manifest.put("chain", chain);
+        manifest.put("note", "本包为 CA 侧信任证明；病历内容证据由 HIS 侧证据包提供，举证时两包一并提交。包内不含私钥。");
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+            writeEntry(zos, "manifest.json", toJson(manifest));
+            writeEntry(zos, "certificate-chain.pem", chainPem);
+            if (!publicKeyPem.isBlank()) {
+                writeEntry(zos, "public-key.pem", publicKeyPem);
+            }
+            if (app != null) {
+                writeEntry(zos, "issuance-record.json", toJson(appBlock(app)));
+            }
+            writeEntry(zos, "approval-trail.json", toJson(trailBlock(trails)));
+            writeEntry(zos, "cert-status.txt", statusText(row));
+            writeEntry(zos, "crl-reference.json", toJson(crlBlock(crl)));
+            writeEntry(zos, "trust-gaps.txt", TRUST_GAPS);
+        } catch (IOException e) {
+            throw new IllegalStateException("生成 CA 举证材料包失败：" + e.getMessage(), e);
+        }
+        return bos.toByteArray();
+    }
+
+    /** CA 举证包缺口说明：本地给不了、需持证 CA / 外部服务另行出具的材料 */
+    private static final String TRUST_GAPS = """
+            CA 举证材料包 · 信任锚缺口说明
+            ============================================
+
+            本包由 CA 台账原始记录生成，仅含公钥材料，不含任何私钥。以下事项本地无法提供，
+            需持证 CA 或外部服务另行出具，鉴定机构不得仅凭本包下真伪结论：
+
+            1. 外部公共受信根背书：本公司根 / 中间证书是否载入验签方受信根库，
+               需以验签方受信根库为准；本包不替代根信任。
+            2. CA 持证资质文件：CA 机构的电子认证许可 / 资质证明由 CA 资质体系另行出具，
+               不在本包内。
+            3. 实时吊销状态：本包状态取台账快照；当前是否有效须以 CA 在线 OCSP / 最新 CRL
+               实时核验结果为准。
+            4. 可信时间戳（TSA）：本包时间字段取本机时钟，未绑定 TSA 可信时间令牌；
+               需证明签名时刻不可抵赖时，应另行提供 TSA 时间令牌。
+
+            举证口径：本 CA 信任包与 HIS 侧病历证据包一并提交，由司法鉴定机构分别复算
+            内容链（签名值 ↔ 病历摘要 ↔ 公钥）与信任链（叶子 ↔ 中间 ↔ 受信根）。
+            """;
+
+    private void writeEntry(ZipOutputStream zos, String name, String content) throws IOException {
+        zos.putNextEntry(new ZipEntry(name));
+        zos.write(content.getBytes(StandardCharsets.UTF_8));
+        zos.closeEntry();
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException("举证包 JSON 序列化失败：" + e.getMessage(), e);
+        }
+    }
+
+    private Map<String, Object> certBlock(CaCert row) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", row.getId() == null ? null : String.valueOf(row.getId()));
+        m.put("serialHex", str(row.getSerialHex()));
+        m.put("subjectCn", str(row.getSubjectCn()));
+        m.put("ownerName", str(row.getOwnerName()));
+        m.put("certType", str(row.getCertType()));
+        m.put("algorithm", str(row.getAlgorithm()));
+        m.put("issuerCn", str(row.getIssuerCn()));
+        m.put("systemName", str(row.getSystemName()));
+        m.put("san", str(row.getSan()));
+        m.put("validFrom", fmtTime(row.getValidFrom()));
+        m.put("validTo", fmtTime(row.getValidTo()));
+        m.put("status", str(row.getStatus()));
+        m.put("statusText", certStatusText(row.getStatus()));
+        m.put("revokeReason", str(row.getRevokeReason()));
+        m.put("revokedAt", fmtTime(row.getRevokedAt()));
+        return m;
+    }
+
+    private Map<String, Object> appBlock(CertApplication app) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", app.getId() == null ? null : String.valueOf(app.getId()));
+        m.put("applyNo", str(app.getApplyNo()));
+        m.put("applicantName", str(app.getApplicantName()));
+        m.put("subjectDn", str(app.getSubjectDn()));
+        m.put("systemName", str(app.getSystemName()));
+        m.put("san", str(app.getSan()));
+        m.put("channel", str(app.getChannel()));
+        m.put("status", str(app.getStatus()));
+        m.put("appliedByName", str(app.getAppliedByName()));
+        m.put("appliedAt", fmtTime(app.getAppliedAt()));
+        m.put("reviewedByName", str(app.getReviewedByName()));
+        m.put("reviewedAt", fmtTime(app.getReviewedAt()));
+        m.put("reviewComment", str(app.getReviewComment()));
+        m.put("assigneeRealName", str(app.getAssigneeRealName()));
+        m.put("employeeNo", str(app.getEmployeeNo()));
+        m.put("externalEmployeeId", str(app.getExternalEmployeeId()));
+        m.put("externalEmployeeCode", str(app.getExternalEmployeeCode()));
+        m.put("externalDeptName", str(app.getExternalDeptName()));
+        m.put("issuedCertId", app.getIssuedCertId() == null ? null : String.valueOf(app.getIssuedCertId()));
+        return m;
+    }
+
+    private List<Map<String, Object>> trailBlock(List<ApplicationTrail> trails) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (ApplicationTrail t : trails) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("step", str(t.getStep()));
+            m.put("operatorRealName", str(t.getOperatorRealName()));
+            m.put("operatorRole", str(t.getOperatorRole()));
+            m.put("fromStatus", str(t.getFromStatus()));
+            m.put("toStatus", str(t.getToStatus()));
+            m.put("comment", str(t.getComment()));
+            m.put("createdAt", fmtTime(t.getCreatedAt()));
+            list.add(m);
+        }
+        return list;
+    }
+
+    private Map<String, Object> crlBlock(CrlState crl) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (crl == null) {
+            m.put("available", false);
+            m.put("message", "本公司 / 系统暂无 CRL 发布记录");
+            return m;
+        }
+        m.put("available", true);
+        m.put("crlNumber", crl.getCrlNumber());
+        m.put("fingerprint", str(crl.getFingerprint()));
+        m.put("thisUpdate", fmtTime(crl.getThisUpdate()));
+        m.put("nextUpdate", fmtTime(crl.getNextUpdate()));
+        return m;
+    }
+
+    private String statusText(CaCert row) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("证书序列号：").append(str(row.getSerialHex())).append('\n');
+        sb.append("主体 CN：").append(str(row.getSubjectCn())).append('\n');
+        sb.append("签发者 CN：").append(str(row.getIssuerCn())).append('\n');
+        sb.append("状态：").append(certStatusText(row.getStatus())).append("（").append(str(row.getStatus())).append("）\n");
+        sb.append("生效时间：").append(fmtTime(row.getValidFrom())).append('\n');
+        sb.append("过期时间：").append(fmtTime(row.getValidTo())).append('\n');
+        if (row.getRevokeReason() != null && !row.getRevokeReason().isBlank()) {
+            sb.append("吊销原因：").append(str(row.getRevokeReason())).append('\n');
+            sb.append("吊销时间：").append(fmtTime(row.getRevokedAt())).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private String resolvePublicKeyPem(CaCert row, CertApplication app) {
+        if (app != null && app.getPublicKeyPem() != null && !app.getPublicKeyPem().isBlank()) {
+            return app.getPublicKeyPem();
+        }
+        try {
+            X509Certificate cert = PemUtil.parseCert(row.getCertPem());
+            return PemUtil.toPem("PUBLIC KEY", cert.getPublicKey().getEncoded());
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String certStatusText(String status) {
+        if (status == null || status.isBlank()) {
+            return "未知";
+        }
+        return switch (status) {
+            case "VALID" -> "有效";
+            case "REVOKED" -> "已吊销";
+            case "FROZEN" -> "已挂起";
+            case "EXPIRED" -> "已过期";
+            default -> status;
+        };
+    }
+
+    private static String str(String v) {
+        return v == null ? "" : v;
+    }
+
+    private static String fmtTime(LocalDateTime time) {
+        return time == null ? "" : time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     /**

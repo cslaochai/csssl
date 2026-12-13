@@ -35,7 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 角色配置接口（GM/T 0034 §8.1.3 多级管理员 / §10.1 分权制衡）。
@@ -50,7 +52,8 @@ import java.util.List;
  * </ul>
  *
  * <p>权限口径：列表/下拉登录即可（账号管理页要用角色下拉）；档案修改/角色增删需 role:update，
- * 权限查看与保存需 role:perm；角色配置属全局管理动作，仅全局系统管理员可操作。</p>
+ * 权限查看与保存需 role:perm；角色授权明细的只读巡检（{@code /perm-view}）仅要求全局管理员，
+ * 使「看得到谁有哪些菜单」不被编辑权限挡住；角色配置属全局管理动作，仅全局系统管理员可操作。</p>
  */
 @RestController
 @RequestMapping("/admin/roles")
@@ -84,11 +87,70 @@ public class RoleController {
             vo.setBuiltin(role.getBuiltin());
             vo.setCreatedAt(role.getCreatedAt());
             vo.setUserCount(userCount == null ? 0 : userCount);
-            vo.setPermCount(permissionService.configured(role.getRoleCode()).size());
-            vo.setMaxPermCount(PermissionCatalog.statutoryMax(role.getRoleCode()).size());
+            fillPermCounts(vo, role.getRoleCode());
             rows.add(vo);
         }
         return Result.success("查询成功", rows);
+    }
+
+    /**
+     * 统计角色的授权数量（生效值）：与 {@link PermissionService#effective} 同口径，
+     * 目录外的幽灵权限点与超出法定边界的权限点一律不计入，保证列表数字、详情清单、实际生效三者一致。
+     */
+    private void fillPermCounts(RoleVO vo, String roleCode) {
+        Set<String> configured = new LinkedHashSet<>(permissionService.configured(roleCode));
+        Set<String> max = PermissionCatalog.statutoryMax(roleCode);
+        int menu = 0, action = 0, maxMenu = 0, maxAction = 0;
+        for (PermissionCatalog.PermDef def : PermissionCatalog.all()) {
+            boolean isMenu = PermissionCatalog.TYPE_MENU.equals(def.type());
+            boolean inBound = max.contains(def.code());
+            if (inBound) {
+                if (isMenu) {
+                    maxMenu++;
+                } else {
+                    maxAction++;
+                }
+                if (configured.contains(def.code())) {
+                    if (isMenu) {
+                        menu++;
+                    } else {
+                        action++;
+                    }
+                }
+            }
+        }
+        vo.setPermCount(menu + action);
+        vo.setMaxPermCount(maxMenu + maxAction);
+        vo.setMenuCount(menu);
+        vo.setMaxMenuCount(maxMenu);
+        vo.setActionCount(action);
+        vo.setMaxActionCount(maxAction);
+    }
+
+    /**
+     * 角色授权明细（只读）：管理员巡检「某个角色到底分了哪些菜单和按钮」用。
+     *
+     * <p>与 {@code /role-perms} 的区别：那个接口是权限配置弹窗的回显数据源（需 {@code role:perm}，
+     * 返回库内原始值含越界项），本接口只做查看、仅要求全局管理员，
+     * 返回的 {@code configured} 是生效值（已收口越界与目录外权限点），避免「看得见却签不出来」的误读。</p>
+     */
+    @PreAuthorize("hasAnyAuthority('menu:roles','role:perm','role:update')")
+    @PostMapping("/perm-view")
+    public Result<RolePermsVO> permView(@RequestBody CodeDTO body) {
+        String roleCode = body.any();
+        if (roleCode == null || roleCode.isBlank()) {
+            throw new IllegalArgumentException("参数 roleCode 不能为空");
+        }
+        requireGlobalActor();
+        SysRole role = requireRole(roleCode);
+        RolePermsVO vo = new RolePermsVO();
+        vo.setRoleCode(role.getRoleCode());
+        vo.setRoleName(role.getRoleName());
+        vo.setRoleDesc(role.getRoleDesc());
+        vo.setBuiltin(role.getBuiltin());
+        vo.setConfigured(permissionService.effectiveList(role.getRoleCode()));
+        vo.setCatalog(buildCatalog(role.getRoleCode()));
+        return Result.success("查询成功", vo);
     }
 
     /**
@@ -196,6 +258,18 @@ public class RoleController {
         }
         requireGlobalActor();
         SysRole role = requireRole(roleCode);
+        RolePermsVO vo = new RolePermsVO();
+        vo.setRoleCode(role.getRoleCode());
+        vo.setRoleName(role.getRoleName());
+        vo.setRoleDesc(role.getRoleDesc());
+        vo.setBuiltin(role.getBuiltin());
+        vo.setConfigured(permissionService.configured(role.getRoleCode()));
+        vo.setCatalog(buildCatalog(role.getRoleCode()));
+        return Result.success("查询成功", vo);
+    }
+
+    /** 全量权限目录 + 该角色法定边界标记（权限树与只读明细共用） */
+    private List<PermItemVO> buildCatalog(String roleCode) {
         List<PermItemVO> catalog = new ArrayList<>();
         for (PermissionCatalog.PermDef def : PermissionCatalog.all()) {
             PermItemVO item = new PermItemVO();
@@ -204,17 +278,10 @@ public class RoleController {
             item.setType(def.type());
             item.setGroup(def.group());
             item.setNote(def.note());
-            item.setAllowed(PermissionCatalog.allowedFor(role.getRoleCode(), def.code()));
+            item.setAllowed(PermissionCatalog.allowedFor(roleCode, def.code()));
             catalog.add(item);
         }
-        RolePermsVO vo = new RolePermsVO();
-        vo.setRoleCode(role.getRoleCode());
-        vo.setRoleName(role.getRoleName());
-        vo.setRoleDesc(role.getRoleDesc());
-        vo.setBuiltin(role.getBuiltin());
-        vo.setConfigured(permissionService.configured(role.getRoleCode()));
-        vo.setCatalog(catalog);
-        return Result.success("查询成功", vo);
+        return catalog;
     }
 
     /**

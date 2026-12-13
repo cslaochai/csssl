@@ -111,6 +111,30 @@ public class CertController {
     }
 
     /**
+     * 导出 CA 举证材料包（ZIP，不加密）：证书链、公钥、CA 原始签发记录、审批轨迹、状态与 CRL 引用、缺口说明。
+     *
+     * <p>面向司法鉴定 / 第三方离线核对，与 HIS 侧病历证据包一并提交；包内仅公钥材料，不含私钥。
+     * 数据域与审计口径同证书下载；附件名按序列号溯源。</p>
+     */
+    @PreAuthorize("hasAuthority('cert:download')")
+    @PostMapping("/certs/evidence-zip")
+    public ResponseEntity<byte[]> exportEvidenceZip(@RequestBody IdDTO body, HttpServletRequest request) {
+        if (body.getId() == null) {
+            throw new IllegalArgumentException("参数 id 不能为空");
+        }
+        CaCert row = certService.findById(body.getId());
+        byte[] zip = certService.evidenceZipBytes(body.getId());
+        auditService.record(UserUtils.requireLoginUser(), "CERT_DOWNLOAD", String.valueOf(body.getId()),
+                "导出 CA 举证材料包(ZIP)：" + row.getSubjectCn(), clientIp(request),
+                row.getCompanyUscc());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"trust-" + row.getSerialHex() + ".zip\"")
+                .body(zip);
+    }
+
+    /**
      * 下载私钥 PEM（需 管理员/密钥管理员；受 allow-private-key-download 开关控制，落审计；行级读按数据域收敛）
      */
     @PreAuthorize("hasAuthority('cert:key:download')")

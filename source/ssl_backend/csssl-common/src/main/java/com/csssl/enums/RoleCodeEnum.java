@@ -44,7 +44,7 @@ public enum RoleCodeEnum {
             PermissionCatalog.MENU_ROOT_CA, PermissionCatalog.MENU_TEMPLATES,
             PermissionCatalog.MENU_USERS, PermissionCatalog.MENU_ROLES, PermissionCatalog.MENU_AUDIT,
             PermissionCatalog.MENU_MY_APPROVALS,
-            PermissionCatalog.CERT_LIST, PermissionCatalog.USER_LIST, PermissionCatalog.AUDIT_VIEW,
+            PermissionCatalog.CERT_LIST, PermissionCatalog.CERT_DOWNLOAD, PermissionCatalog.USER_LIST, PermissionCatalog.AUDIT_VIEW,
             PermissionCatalog.CA_SHARE_VIEW,
             PermissionCatalog.CA_SUBCA_REBUILD_VIEW,
             PermissionCatalog.APP_LIST_APPROVERS,

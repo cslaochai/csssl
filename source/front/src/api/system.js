@@ -215,6 +215,10 @@ export function downloadKeyPem(id) {
 export function downloadCertZip(id) {
   return request.post('/admin/certs/export-zip', { id }, { responseType: 'blob' })
 }
+/** 导出 CA 举证材料包（ZIP，不加密）：证书链/公钥/签发记录/审批轨迹/状态/CRL 引用/缺口说明 */
+export function downloadEvidenceZip(id) {
+  return request.post('/admin/certs/evidence-zip', { id }, { responseType: 'blob' })
+}
 /** 证书概览（按公司域） */
 export function getOverview(companyUscc) {
   return request.post('/admin/overview', { companyUscc })
@@ -273,6 +277,10 @@ export function getMyPerms() {
 /** 角色权限详情：已配置权限点 + 全量目录 */
 export function getRolePerms(roleCode) {
   return request.post('/admin/roles/role-perms', { roleCode })
+}
+/** 角色授权明细（只读巡检）：生效的权限点 + 全量目录，供详情查看 */
+export function getRolePermView(roleCode) {
+  return request.post('/admin/roles/perm-view', { roleCode })
 }
 /** 更新角色档案（名称/职责/排序/启停；编码不可改） */
 export function updateRole(roleCode, data) {

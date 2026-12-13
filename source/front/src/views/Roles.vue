@@ -36,42 +36,16 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="pageRows" :max-height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column class-name="cell-mono" label="角色编码" prop="roleCode" width="150"/>
-        <el-table-column label="角色名称" prop="roleName" width="150"/>
-        <el-table-column label="职责说明" min-width="300" prop="roleDesc" show-overflow-tooltip/>
-        <el-table-column align="center" label="账号数" width="90">
-          <template #default="{ row }">
-            <span class="cell-count">{{ row.userCount }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="权限授权" width="120">
-          <template #default="{ row }">
-            <el-tooltip
-                :content="`已授权 ${row.permCount} 项 / 法定可授 ${row.maxPermCount} 项`"
-                placement="top"
-            >
-              <el-tag :type="row.permCount === row.maxPermCount ? 'success' : 'warning'" size="small">
-                {{ row.permCount }} / {{ row.maxPermCount }}
-              </el-tag>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="排序" prop="sortOrder" width="70"/>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{
-                row.status === 1 ? '启用' : '停用'
-              }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column align="right" fixed="right" label="操作" width="240">
+        <el-table-column label="角色名称" prop="roleName" width="180"/>
+        <el-table-column label="职责说明" min-width="360" prop="roleDesc" show-overflow-tooltip/>
+        <el-table-column align="right" fixed="right" label="操作" width="220">
           <template #default="{ row }">
             <el-button link size="small" type="primary" @click="onRowDetail(row)">详情</el-button>
             <el-button v-perm="'role:update'" :icon="Edit" link size="small" type="primary" @click="openEdit(row)">
               编辑
             </el-button>
             <el-button v-perm="'role:perm'" :icon="Setting" link size="small" type="primary" @click="openPerms(row)">
-              权限配置
+              角色授权
             </el-button>
           </template>
         </el-table-column>
@@ -142,7 +116,7 @@
     <el-dialog
         v-model="permVisible"
         :close-on-click-modal="false"
-        :title="`配置权限 - ${permRole ? permRole.roleName : ''}`"
+        :title="`角色授权 - ${permRole ? permRole.roleName : ''}`"
         destroy-on-close
         width="760px"
     >
@@ -191,23 +165,56 @@
       </template>
     </el-dialog>
 
-    <!-- 角色详情（行点击） -->
-    <el-dialog v-model="detailVisible" :title="`角色详情：${detail?.roleName || ''}`" width="900px">
+    <!-- 角色详情：档案信息 + 已授权的菜单/按钮明细（只读，供管理员巡检） -->
+    <el-dialog v-model="detailVisible" :title="`角色详情：${detail?.roleName || ''}`" width="960px">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="角色编码">{{ detail?.roleCode }}</el-descriptions-item>
         <el-descriptions-item label="角色名称">{{ detail?.roleName }}</el-descriptions-item>
         <el-descriptions-item label="职责说明" :span="2">{{ detail?.roleDesc || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="账号数">{{ detail?.userCount ?? 0 }}</el-descriptions-item>
-        <el-descriptions-item label="权限授权">{{
-            detail ? `${detail.permCount} / ${detail.maxPermCount}` : ''
-          }}
-        </el-descriptions-item>
-        <el-descriptions-item label="排序">{{ detail?.sortOrder }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detail?.status === 1 ? '启用' : '停用' }}</el-descriptions-item>
-        <el-descriptions-item label="内置角色">{{ detail?.builtin === 1 ? '是' : '否' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ detail?.createdAt || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="更新时间">{{ detail?.updatedAt || '-' }}</el-descriptions-item>
       </el-descriptions>
+
+      <div class="detail-perm-head">
+        <span class="detail-perm-title">已授权权限</span>
+      </div>
+      <el-alert
+          v-if="detailPerm.error"
+          :closable="false"
+          :title="detailPerm.error"
+          show-icon
+          type="warning"
+      />
+      <div v-else v-loading="detailPerm.loading" class="detail-perm-wrap">
+        <div v-for="g in detailPerm.groups" :key="g.group" class="detail-perm-group">
+          <div class="detail-perm-group-title">
+            <span>{{ g.group }}</span>
+            <span class="detail-perm-group-count">{{ g.granted.length }}/{{ g.total }}</span>
+          </div>
+          <div class="detail-perm-tags">
+            <el-tag
+                v-for="item in g.granted"
+                :key="item.code"
+                :type="item.type === 'MENU' ? 'success' : 'primary'"
+                effect="light"
+                size="small"
+            >
+              {{ item.name }}
+            </el-tag>
+            <el-tooltip
+                v-for="item in g.rest"
+                :key="item.code"
+                :content="`法定可授但未授权：${item.name}`"
+                placement="top"
+            >
+              <el-tag class="detail-perm-tag-off" effect="plain" size="small" type="info">{{ item.name }}</el-tag>
+            </el-tooltip>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="detailVisible = false">关闭</el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -216,7 +223,7 @@
 import {computed, nextTick, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import {Edit, Refresh, Search, Setting} from '@element-plus/icons-vue'
-import {getMyPerms, getRolePerms, listRoles, saveRolePerms, updateRole} from '@/api/system'
+import {getMyPerms, getRolePerms, getRolePermView, listRoles, saveRolePerms, updateRole} from '@/api/system'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {savePerms, saveRoleName} from '@/lib/perm'
@@ -305,6 +312,50 @@ function openEdit(row) {
 function onRowDetail(row) {
   detail.value = row
   detailVisible.value = true
+  loadDetailPerm(row.roleCode)
+}
+
+// ===== 详情里的授权明细（只读） =====
+const detailPerm = reactive({
+  loading: false,
+  error: '',
+  groups: []
+})
+
+async function loadDetailPerm(roleCode) {
+  Object.assign(detailPerm, {
+    loading: true,
+    error: '',
+    groups: []
+  })
+  try {
+    const res = await getRolePermView(roleCode)
+    const data = res.data || {}
+    const catalog = data.catalog || []
+    const granted = new Set(data.configured || [])
+    const groups = []
+    const groupMap = new Map()
+    for (const item of catalog) {
+      // 越界项不进明细：canonical 目录里也不该出现可授之外的授权
+      if (!item.allowed) continue
+      if (!groupMap.has(item.group)) {
+        const g = {group: item.group, granted: [], rest: []}
+        groupMap.set(item.group, g)
+        groups.push(g)
+      }
+      const g = groupMap.get(item.group)
+      if (granted.has(item.code)) {
+        g.granted.push(item)
+      } else {
+        g.rest.push(item)
+      }
+    }
+    detailPerm.groups = groups
+  } catch (e) {
+    detailPerm.error = '未能读取该角色的授权明细（仅系统管理员可查看），可尝试「角色授权」或联系系统管理员。'
+  } finally {
+    detailPerm.loading = false
+  }
 }
 
 async function onSaveEdit() {
@@ -439,6 +490,92 @@ onMounted(load)
 <style scoped>
 .cell-count {
   font-variant-numeric: tabular-nums;
+}
+
+.perm-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #606266;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.perm-count b {
+  color: #c45656;
+  font-weight: 600;
+}
+
+.perm-count b.perm-full {
+  color: var(--his-primary, #0b4f8a);
+}
+
+.perm-count-sep {
+  color: #c0c4cc;
+}
+
+.detail-perm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.detail-perm-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.detail-perm-stat {
+  font-size: 12px;
+  color: #606266;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-perm-stat b {
+  color: var(--his-primary, #0b4f8a);
+}
+
+.detail-perm-wrap {
+  max-height: 42vh;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.detail-perm-group + .detail-perm-group {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #ebeef5;
+}
+
+.detail-perm-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 6px;
+}
+
+.detail-perm-group-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: #909399;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-perm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detail-perm-tag-off {
+  opacity: .55;
 }
 
 .form-hint {
