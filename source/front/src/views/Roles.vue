@@ -363,7 +363,9 @@ function buildPermTree(catalog) {
 }
 
 function collectChecked() {
-  const keys = permTreeRef.value?.getCheckedKeys() || []
+  const tree = permTreeRef.value;
+  if (!tree) return []
+  const keys = [...(tree.getCheckedKeys() || []), ...(tree.getHalfCheckedKeys() || [])]
   return keys.filter(k => !String(k).startsWith('dir:'))
 }
 
