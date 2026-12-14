@@ -122,6 +122,7 @@
             ref="permTreeRef"
             :data="permTree"
             :props="{ label: 'label', children: 'children' }"
+            :check-strictly="true"
             default-expand-all
             node-key="key"
             show-checkbox
