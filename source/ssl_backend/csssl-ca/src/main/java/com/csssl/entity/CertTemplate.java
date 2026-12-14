@@ -42,6 +42,12 @@ public class CertTemplate extends AuditColumns {
     private String certType;
 
     /**
+     * 证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS；SUB_CA 模板为空。
+     * 签发时据此与业务系统允许用途校验并写入证书台账。
+     */
+    private String certUsage;
+
+    /**
      * 算法：RSA2048 / SM2
      */
     private String algorithm;
@@ -65,6 +71,11 @@ public class CertTemplate extends AuditColumns {
      * 证书策略 OID（如 1.2.156.112562.2.2.15，SM2 签名证书策略）
      */
     private String policyOid;
+
+    /**
+     * 绑定的签发 CA 宿主系统名（一个 profile 对应一张签发 CA）；NULL=公司域默认 SUB_CA
+     */
+    private String caSystemName;
 
     /**
      * 1-内置模板（不可删除） 0-自定义

@@ -57,6 +57,19 @@
         <el-table-column label="模板" width="100">
           <template #default="{ row }">{{ templateName(row.templateId) }}</template>
         </el-table-column>
+        <el-table-column label="申请主体" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.subjectType === 'PERSON' ? '' : 'success'" size="small">
+              {{ subjectTypeText(row.subjectType) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="目标系统" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">
+            <div>{{ row.systemName || '-' }}</div>
+            <div v-if="row.certUsage" class="cell-sub">{{ usageText(row.certUsage) }}</div>
+          </template>
+        </el-table-column>
         <el-table-column label="主体DN" min-width="180" prop="subjectDn" show-overflow-tooltip/>
         <el-table-column label="提交人" width="120">
           <template #default="{ row }">{{ row.appliedByName || '无' }}</template>
@@ -133,6 +146,26 @@
         <el-form-item label="申请人/公司名称" required>
           <el-input v-model="submitForm.applicantName" placeholder="如 张三"/>
         </el-form-item>
+        <el-form-item label="申请主体" required>
+          <el-radio-group v-model="submitForm.subjectType" @change="onSubjectTypeChange">
+            <el-radio-button label="PERSON">人员签名证书</el-radio-button>
+            <el-radio-button label="DEVICE">系统与设备证书</el-radio-button>
+          </el-radio-group>
+          <div class="dn-tip">
+            人员签名只需选人（工号），系统仅作归属；系统与设备证书必须归属到具体系统，且不含外部签发系统。
+          </div>
+        </el-form-item>
+        <el-form-item :label="isPersonSubject ? '归属系统（可选）' : '目标系统'" :required="!isPersonSubject">
+          <el-select v-model="submitForm.systemId" :placeholder="isPersonSubject ? '不做归属也可提交' : '选择证书归属的业务系统'" style="width: 100%"
+                     clearable :loading="systemLoading">
+            <el-option v-for="s in issuableSystems" :key="s.id"
+                       :label="`${s.systemName}（${systemTypeText(s.systemType)}）`" :value="s.id"/>
+          </el-select>
+          <div class="dn-tip">
+            证书按系统入台账；可签发用途由该系统的「允许用途」与所选模板共同约束。
+            外部签发系统（如医保前置机，证书由国家医保统一 PKI 签发）不在签发入口出现。
+          </div>
+        </el-form-item>
         <el-form-item label="证书模板" required>
           <el-select v-model="submitForm.templateId" placeholder="选择证书模板" style="width: 100%">
             <el-option v-for="t in templates" :key="t.id" :label="`${t.templateName}（${t.templateCode}）`"
@@ -146,8 +179,9 @@
           <el-input v-model="submitO" disabled placeholder="取所选公司受控主体（自动）"/>
           <div class="dn-tip">O 由所选公司档案受控，禁手填防冒名。</div>
         </el-form-item>
-        <el-form-item label="员工编号（OU）" required>
-          <el-input v-model="submitOu" placeholder="必填：与 HIS 员工编号一致，同一公司内唯一（重名人员靠它区分）"/>
+        <el-form-item :label="isPersonSubject ? '员工编号（OU）' : '设备/系统编号（OU）'" required>
+          <el-input v-model="submitOu"
+                    :placeholder="isPersonSubject ? '必填：与 HIS 员工编号一致，同一公司内唯一（重名人员靠它区分）' : '必填：设备序列号或系统编码，同一公司内唯一'"/>
         </el-form-item>
         <el-form-item label="主体别名（SAN）">
           <el-input v-model="submitForm.san" placeholder="逗号分隔：DNS或IP"/>
@@ -197,6 +231,10 @@
         <el-descriptions-item label="所属公司">
           {{ companyNames[detail?.companyUscc] || detail?.companyUscc || '-' }}
         </el-descriptions-item>
+        <el-descriptions-item label="申请主体">{{ subjectTypeText(detail?.subjectType) }}</el-descriptions-item>
+        <el-descriptions-item label="主体标识">{{ detail?.subjectRef || detail?.employeeNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="目标系统">{{ detail?.systemName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="证书用途">{{ usageText(detail?.certUsage) }}</el-descriptions-item>
         <el-descriptions-item label="证书模板">
           {{ detail ? templateName(detail.templateId) : '' }}
         </el-descriptions-item>
@@ -260,6 +298,7 @@ import {
   detailApplication,
   listCompaniesCached,
   listFlowCandidates,
+  listSystems,
   listTrail,
   pageApplications,
   pageTemplates,
@@ -296,9 +335,68 @@ const urging = ref(false)
 const submitting = ref(false)
 
 const submitForm = reactive({
-  applicantName: '', templateId: null,
+  subjectType: 'PERSON',
+  applicantName: '', templateId: null, systemId: null,
   subjectDn: '', san: '', publicKeyPem: '', description: ''
 })
+
+// 申请主体：PERSON-人员签名（选人，系统可空） DEVICE-系统与设备（必须归系统）
+const isPersonSubject = computed(() => submitForm.subjectType === 'PERSON')
+
+// 签发入口只列本平台签发的系统：外部签发（如医保前置机）证书由国家统一 PKI 签发，本平台只登记
+const issuableSystems = computed(() => (companySystems.value || []).filter(s => !s.externalIssued))
+
+function subjectTypeText(type) {
+  return {PERSON: '人员签名', DEVICE: '系统与设备', SYSTEM: '系统服务端'}[type] || '人员签名'
+}
+
+function onSubjectTypeChange() {
+  if (isPersonSubject.value) {
+    return
+  }
+  // 切到系统与设备：若当前选中的是外部签发系统，清空后由用户重选
+  if (submitForm.systemId && !issuableSystems.value.some(s => s.id === submitForm.systemId)) {
+    submitForm.systemId = null
+  }
+}
+
+// 所选公司下的业务系统（申请单必须归属到具体系统，证书才落得到台账）
+const companySystems = ref([])
+const systemLoading = ref(false)
+const SYSTEM_TYPES = {
+  HIS: '院内业务', INSURANCE: '医保平台', PREPOSITORY: '前置机',
+  SETTLEMENT: '结算', DEVICE: '设备', OTHER: '其他'
+}
+
+function systemTypeText(type) {
+  return SYSTEM_TYPES[type] || '其他'
+}
+
+const USAGE_TEXT = {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}
+
+function usageText(code) {
+  return code ? (USAGE_TEXT[code] || code) : '-'
+}
+
+async function loadCompanySystems(uscc) {
+  companySystems.value = []
+  submitForm.systemId = null
+  if (!uscc) return
+  systemLoading.value = true
+  try {
+    const res = await listSystems(uscc)
+    companySystems.value = res.data || []
+    // 只有一个本平台签发系统时自动带出（外部签发系统只登记，不参与签发）
+    const issuable = companySystems.value.filter(s => !s.externalIssued)
+    if (issuable.length === 1) {
+      submitForm.systemId = issuable[0].id
+    }
+  } catch (e) {
+    companySystems.value = []
+  } finally {
+    systemLoading.value = false
+  }
+}
 
 function templateName(id) {
   return templates.value.find(t => t.id === id)?.templateName || `#${id}`
@@ -378,11 +476,13 @@ function submitSubjectOOf(uscc) {
 
 function onSubmitCompanyChange() {
   submitO.value = submitSubjectOOf(submitCompany.value)
+  loadCompanySystems(submitCompany.value)
 }
 
 function openSubmit() {
   Object.assign(submitForm, {
-    applicantName: '', templateId: null,
+    subjectType: 'PERSON',
+    applicantName: '', templateId: null, systemId: null,
     subjectDn: '', san: '', publicKeyPem: '', description: ''
   })
   submitCompany.value = query.companyUscc
@@ -394,6 +494,7 @@ function openSubmit() {
   submitAssignee.value = null
   assigneeOptions.value = []
   submitVisible.value = true
+  loadCompanySystems(submitCompany.value)
   listFlowCandidates(FLOW_CODE).then(res => {
     assigneeOptions.value = res.data || []
   }).catch(() => {})
@@ -405,6 +506,10 @@ async function onSubmit() {
   const ou = submitOu.value.trim()
   if (!submitCompany.value) {
     ElMessage.warning('请选择目标公司')
+    return
+  }
+  if (!isPersonSubject.value && !submitForm.systemId) {
+    ElMessage.warning('系统与设备证书必须选择目标业务系统（外部签发系统不在签发入口）')
     return
   }
   if (!cn || !o) {

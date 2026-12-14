@@ -40,4 +40,14 @@ public class CertPageQueryDTODTO extends PageParam {
      * 只看叶子证书（CLIENT/SERVER）：终端证书视图用，排除根CA/二级CA
      */
     private Boolean leafOnly;
+
+    /**
+     * 业务系统过滤（ssl_ca_system.id）
+     */
+    private Long systemId;
+
+    /**
+     * 证书用途过滤（PERSON_SIGN/DEVICE_COMM/SERVER_TLS/OTHER）
+     */
+    private String certUsage;
 }

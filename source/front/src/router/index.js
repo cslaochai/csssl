@@ -41,7 +41,7 @@ const routes = [
         path: 'certs',
         name: 'certs',
         component: () => import('@/views/Certs.vue'),
-        // 密钥管理员需在证书台账下载私钥/导出 PKCS#12，故一并纳入证书管理
+        // 证书台账按岗位开放：操作员与密钥管理员可查看
         meta: { title: '证书管理', perm: 'menu:certs', roles: ['ADMIN', 'OPERATOR', 'KEY_ADMIN'], group: 'business', icon: 'Document' }
       },
       {

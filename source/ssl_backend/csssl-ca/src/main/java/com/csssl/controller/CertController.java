@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.*;
  * <p>路线A数据域（服务端强制，effectiveCompany 口径）：
  * <ul>
  *   <li>列表：公司用户强制本公司过滤；全局用户可按 body.companyUscc= 过滤，不传=跨公司全量只读（唯一读口，无写旁路）。</li>
- *   <li>行级读（detail/cert.pem/key.pem/p12）：公司用户仅本公司证书行（越域 403）；全局用户跨公司只读放行。</li>
+ *   <li>行级读（detail/cert.pem）：公司用户仅本公司证书行（越域 403）；全局用户跨公司只读放行。</li>
  *   <li>行级写：更新/重签不走直接端点（防单人执行，管理员也绕不过）：统一提交证书操作单
  *       （CertOpTicketController /admin/cert-ops），由持 cert:op:approve 的他人审批后执行。
  * </ul></p>
@@ -57,7 +57,8 @@ public class CertController {
         String scope = query.getCompanyUscc();
         return Result.success("查询成功", certService.page(query.getPageNo(), query.getPageSize(),
                 query.getCertType(), query.getStatus(), query.getKeyword(), scope,
-                query.getExpiringDays(), query.getLeafOnly()));
+                query.getExpiringDays(), query.getLeafOnly(),
+                query.getSystemId(), query.getCertUsage()));
     }
 
     /**
@@ -134,44 +135,6 @@ public class CertController {
                 .body(zip);
     }
 
-    /**
-     * 下载私钥 PEM（需 管理员/密钥管理员；受 allow-private-key-download 开关控制，落审计；行级读按数据域收敛）
-     */
-    @PreAuthorize("hasAuthority('cert:key:download')")
-    @PostMapping("/certs/key-pem")
-    public String downloadKey(@RequestBody IdDTO body, HttpServletRequest request) {
-        if (body.getId() == null) {
-            throw new IllegalArgumentException("参数 id 不能为空");
-        }
-        CaCert row = certService.findById(body.getId());
-        auditService.record(UserUtils.requireLoginUser(), "CERT_DOWNLOAD", String.valueOf(body.getId()),
-                "下载私钥：" + row.getSubjectCn(), clientIp(request), row.getCompanyUscc());
-        return certService.keyPem(body.getId());
-    }
-
-    /**
-     * 导出 PKCS#12（软件证书场景，PBE 口令加密；需 管理员/密钥管理员，落审计）。
-     * 口令走 POST body 而非 query 参数，避免进入访问日志/Referer 留痕。
-     * 数据域：公司用户仅本公司证书；全局用户跨公司导出放行（密钥介质导出属读取行为，行级归属留审计）。
-     */
-    @PreAuthorize("hasAuthority('cert:export')")
-    @PostMapping("/certs/export-p12")
-    public ResponseEntity<byte[]> exportP12(@RequestBody CertExportP12DTO body,
-                                            HttpServletRequest request) {
-        if (body.getId() == null) {
-            throw new IllegalArgumentException("参数 id 不能为空");
-        }
-        CaCert row = certService.findById(body.getId());
-        String password = body.getPassword();
-        byte[] p12 = certService.exportP12(body.getId(), password);
-        auditService.record(UserUtils.requireLoginUser(), "CERT_DOWNLOAD", String.valueOf(body.getId()),
-                "导出PKCS#12（口令加密）：" + row.getSubjectCn(), clientIp(request),
-                row.getCompanyUscc());
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("application/x-pkcs12"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cert-" + body.getId() + ".p12\"")
-                .body(p12);
-    }
 
     /**
      * 概览统计（仪表盘；按当前公司域过滤，公司用户锁本公司）

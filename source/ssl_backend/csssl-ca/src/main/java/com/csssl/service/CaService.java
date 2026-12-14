@@ -41,6 +41,7 @@ import java.security.Signature;
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -151,16 +152,34 @@ public class CaService {
     }
 
     /**
-     * 公司下全部系统名（按 id 升序）：优先取 ssl_ca_system 登记的系统；若该公司尚未登记任何系统，
-     * 则退化为仅含「公司主体 O」的单元素列表（保证至少一张 SUB_CA）；公司表也无 subject_o 时返回空列表。
+     * 公司的「签发域」清单（SUB_CA 宿主）：
+     * 二级CA 与业务系统解耦后，一张 SUB_CA 服务公司域内所有系统，所以这里只返回
+     * 已经持有 SUB_CA 的系统名（历史按系统建过多张时逐张保留，便于各自预检/轮换）；
+     * 公司域内还没有任何 SUB_CA 时，退化为首个登记系统（首次建 CA 的宿主），
+     * 再退化到「公司主体 O」，保证初始化时至少建出一张。
      */
     private List<String> systemNamesOf(String companyUscc) {
+        List<CaCert> subs = certMapper.selectList(new LambdaQueryWrapper<CaCert>()
+                .select(CaCert::getSystemName)
+                .eq(CaCert::getCertType, TYPE_SUB_CA)
+                .eq(CaCert::getCompanyUscc, companyUscc)
+                .isNotNull(CaCert::getSystemName)
+                .orderByAsc(CaCert::getCreatedAt));
+        LinkedHashSet<String> holders = new LinkedHashSet<>();
+        for (CaCert sub : subs) {
+            if (sub.getSystemName() != null && !sub.getSystemName().isBlank()) {
+                holders.add(sub.getSystemName());
+            }
+        }
+        if (!holders.isEmpty()) {
+            return new ArrayList<>(holders);
+        }
         List<CaSystem> systems = systemMapper.selectList(new LambdaQueryWrapper<CaSystem>()
                 .eq(CaSystem::getCompanyUscc, companyUscc)
                 .orderByAsc(CaSystem::getId));
         List<String> names = systems.stream().map(CaSystem::getSystemName).toList();
         if (!names.isEmpty()) {
-            return names;
+            return names.subList(0, 1);
         }
         CaCompany company = companyMapper.selectOne(new LambdaQueryWrapper<CaCompany>()
                 .eq(CaCompany::getUscc, companyUscc));
@@ -1156,9 +1175,14 @@ public class CaService {
         // SUB_CA 算法跟随该公司根（RSA根→RSA SUB_CA，国密根→SM2 SUB_CA）
         String algorithm = doFindRoot(companyUscc).getAlgorithm();
         KeyPair subKey = CertUtil.generateKeyPair(algorithm);
-        // 主体 O = systemName（每系统一张专属二级CA）；统一走此 subjectDn（已删除 legacy default 兼容分支）
+        // 主体按公司域命名（厂商口径：CA 主体反映组织，不反映业务系统；业务系统只是证书归属）
+        // 存量 SUB_CA 保持原名不动，新建/重建时生效；O 取公司受控主体，缺省回落 CA 宿主系统名
+        CaCompany caCompany = companyMapper.selectOne(new LambdaQueryWrapper<CaCompany>()
+                .eq(CaCompany::getUscc, companyUscc));
+        String caOrg = caCompany != null && caCompany.getSubjectO() != null && !caCompany.getSubjectO().isBlank()
+                ? caCompany.getSubjectO() : systemName;
         X509Certificate subCert = CertUtil.issue(
-                CertUtil.subjectDn("CSSSL SubCA - " + systemName, systemName),
+                CertUtil.subjectDn("CSSSL SubCA - " + caOrg, caOrg),
                 subKey.getPublic(), rootCert, rootKey,
                 TYPE_SUB_CA, subProps.getValidityDays(), null, null, null);
 
@@ -1293,28 +1317,67 @@ public class CaService {
      * 公司指定系统当前签发CA（SUB_CA）证书：只取现有有效 SUB_CA，不触发轮换（轮换见 {@link #dailyPrecheck(String, String)}）
      */
     public X509Certificate signingCert(String companyUscc, String systemName) {
-        return PemUtil.parseCert(doRequireValidSubCa(companyUscc, systemName).getCertPem());
+        return PemUtil.parseCert(resolveSigningSubCa(companyUscc, systemName).getCertPem());
     }
 
     public PrivateKey signingKey(String companyUscc, String systemName) {
-        CaCert sub = doRequireValidSubCa(companyUscc, systemName);
-        String keyPem = vaultFor(companyUscc).loadKey("subca", systemName);
+        CaCert sub = resolveSigningSubCa(companyUscc, systemName);
+        // 私钥条目按 SUB_CA 实际宿主系统名存放，调用方传的业务系统名可以与之不同
+        String keyPem = vaultFor(companyUscc).loadKey("subca", sub.getSystemName());
         if (keyPem == null) {
             throw new IllegalStateException("SUB_CA私钥缺失，请在根解封窗口轮换");
         }
         return PemUtil.parsePrivateKey(keyPem);
     }
 
-    private CaCert doRequireValidSubCa(String companyUscc, String systemName) {
+    /**
+     * 签发该系统的 SUB_CA 记录（含回落），供 CRL/OCSP 等需要「签发者主体」的场景使用
+     */
+    public CaCert signingSubCa(String companyUscc, String systemName) {
+        return resolveSigningSubCa(companyUscc, systemName);
+    }
+
+    /**
+     * 系统对应的 CRL/OCSP 归属域 = 实际签发它的 SUB_CA 的宿主系统名。
+     * 一张 SUB_CA 服务公司域内多个业务系统时，吊销列表/OCSP 响应必须归到这张 CA，不能按业务系统各发一份。
+     */
+    public String subCaHostSystem(String companyUscc, String systemName) {
+        try {
+            CaCert sub = resolveSigningSubCa(companyUscc, systemName);
+            String host = sub.getSystemName();
+            return host == null || host.isBlank() ? systemName : host;
+        } catch (Exception e) {
+            // CA 尚未建立时保持调用方传入的系统名，让上层按原口径报错
+            return systemName;
+        }
+    }
+
+    /**
+     * 取签发用 SUB_CA：先按系统定位（历史按系统建 CA 的公司口径不变）；
+     * 该系统没有自己的 SUB_CA 时（二级CA 与业务系统解耦后的常态），回落到公司域内最新一张有效 SUB_CA。
+     */
+    private CaCert resolveSigningSubCa(String companyUscc, String systemName) {
         UsccValidator.checkCompanyUscc(companyUscc);
         CaCert sub = doFindValidSubCa(companyUscc, systemName);
-        if (sub == null) {
-            // 区分两种成因便于运维定位：域内从未建成 SUB_CA（裸根）vs 建成但已过期/被吊销
-            throw new IllegalStateException(doCurrentSubCa(companyUscc, systemName) == null
-                    ? "SUB_CA缺失（公司域/系统未初始化完成），请重新调用公司初始化补建"
-                    : "SUB_CA已过期，请在根解封窗口轮换");
+        if (sub != null) {
+            return sub;
         }
-        return sub;
+        List<CaCert> companySubs = certMapper.selectList(new LambdaQueryWrapper<CaCert>()
+                .eq(CaCert::getCertType, TYPE_SUB_CA)
+                .eq(CaCert::getCompanyUscc, companyUscc)
+                .eq(CaCert::getStatus, "VALID")
+                .orderByDesc(CaCert::getCreatedAt));
+        for (CaCert candidate : companySubs) {
+            LocalDateTime renewAt = candidate.getValidTo() == null ? null
+                    : candidate.getValidTo().minusDays(props.getSubCa().getRenewBeforeDays());
+            if (renewAt == null || !renewAt.isBefore(LocalDateTime.now())) {
+                return candidate;
+            }
+        }
+        // 区分两种成因便于运维定位：域内从未建成 SUB_CA（裸根）vs 建成但已过期/被吊销
+        throw new IllegalStateException(doCurrentSubCa(companyUscc, systemName) == null
+                ? "SUB_CA缺失（公司域/系统未初始化完成），请重新调用公司初始化补建"
+                : "SUB_CA已过期，请在根解封窗口轮换");
     }
 
     /**
@@ -1327,7 +1390,19 @@ public class CaService {
 
     private CaCert doCurrentSubCa(String companyUscc, String systemName) {
         CaCert sub = doFindValidSubCa(companyUscc, systemName);
-        return sub != null ? sub : certMapper.selectOne(new LambdaQueryWrapper<CaCert>()
+        if (sub != null) {
+            return sub;
+        }
+        // 按系统找不到时先回落公司域内最近一张（解耦后一张 SUB_CA 服务全公司），仅供链组装/状态展示
+        CaCert companySub = certMapper.selectOne(new LambdaQueryWrapper<CaCert>()
+                .eq(CaCert::getCertType, TYPE_SUB_CA)
+                .eq(CaCert::getCompanyUscc, companyUscc)
+                .orderByDesc(CaCert::getCreatedAt)
+                .last("limit 1"));
+        if (companySub != null) {
+            return companySub;
+        }
+        return certMapper.selectOne(new LambdaQueryWrapper<CaCert>()
                 .eq(CaCert::getCertType, TYPE_SUB_CA)
                 .eq(CaCert::getCompanyUscc, companyUscc)
                 .eq(CaCert::getSystemName, systemName)

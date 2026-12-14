@@ -39,6 +39,11 @@ public class TemplateUpdateDTO {
     private String extKeyUsage;
 
     /**
+     * 证书用途（null=不改；""=清除）
+     */
+    private String certUsage;
+
+    /**
      * 策略 OID（null=不改；""=清除）
      */
     private String policyOid;

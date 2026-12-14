@@ -1,6 +1,6 @@
 -- ============================================================
 -- csssl 全量建表脚本（75 张表）
--- 由 docs/01-初始化DDL/NN-模块（细分）.sql 合并生成于 2026-12-10 —— 本文件是产物，勿直接改；改结构请改源文件后重跑
+-- 由 docs/01-初始化DDL/NN-模块（细分）.sql 合并生成于 2026-12-14 —— 本文件是产物，勿直接改；改结构请改源文件后重跑
 -- source/ssl_backend/db/build-from-docs.sh
 -- ============================================================
 -- 用法：空库执行一遍即可；已存在表的库不会被覆盖，改结构请走 ALTER 或 reset 重建。
@@ -294,12 +294,19 @@ CREATE TABLE `ssl_ca_company` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA公司注册表（多根CA域隔离）';
 
 -- ----------------------------
--- ssl_ca_system  公司下的系统（证书域单元，每系统一张专属二级CA）
+-- ssl_ca_system  公司下的业务系统台账（证书归属单元；不再与二级CA一一绑定）
 -- ----------------------------
 CREATE TABLE `ssl_ca_system` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `company_uscc` varchar(32) NOT NULL COMMENT '所属公司（统一社会信用代码）',
   `system_name` varchar(128) NOT NULL COMMENT '系统名称（= 证书主体 O；公司内唯一，禁止路径分隔符）',
+  `system_code` varchar(64) DEFAULT NULL COMMENT '系统编码（公司内唯一，如 HIS/PACS/YB_FRONT）',
+  `system_type` varchar(16) NOT NULL DEFAULT 'OTHER' COMMENT '类型：HIS-院内业务 INSURANCE-医保平台 PREPOSITORY-前置机 SETTLEMENT-结算 DEVICE-设备 OTHER-其他',
+  `allowed_usages` varchar(128) NOT NULL DEFAULT 'PERSON_SIGN,DEVICE_COMM,SERVER_TLS' COMMENT '允许的证书用途（逗号分隔）：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS',
+  `deploy_mode` varchar(16) DEFAULT NULL COMMENT '部署方式：LOCAL-本地 CLOUD-云上',
+  `deploy_location` varchar(128) DEFAULT NULL COMMENT '部署位置（机房/云区域）',
+  `counterparty` varchar(128) DEFAULT NULL COMMENT '对接方（如国家医疗保障信息平台）',
+  `external_issued` tinyint NOT NULL DEFAULT '0' COMMENT '证书是否由外部CA签发：1-外部签发（如医保前置机证书由国家医保统一PKI签发，本平台只登记台账与到期提醒，不得用本域SUB_CA签发） 0-本平台签发',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用',
   `description` varchar(500) DEFAULT NULL COMMENT '说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID',
@@ -310,8 +317,9 @@ CREATE TABLE `ssl_ca_system` (
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_system_company_name` (`company_uscc`,`system_name`),
+  UNIQUE KEY `uk_system_company_code` (`company_uscc`,`system_code`),
   KEY `idx_system_company` (`company_uscc`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的系统（证书域单元，每系统一张专属二级CA）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的业务系统台账（证书归属单元；二级CA按公司域建一张，不随系统自动建）';
 
 -- ----------------------------
 -- ssl_api_client  外部系统 API 客户端（HIS 等；公司绑定+随机凭证）
@@ -517,6 +525,10 @@ CREATE TABLE `ssl_cert_application` (
   `applicant_name` varchar(64) NOT NULL COMMENT '申请人/公司名称',
   `subject_dn` varchar(255) NOT NULL COMMENT '证书主体DN（RFC2253，如 CN=张三,O=医院；只放姓名/公司等稳定身份，科室等易变属性不进DN）',
   `template_id` bigint NOT NULL COMMENT '证书模板ID',
+  `system_id` bigint DEFAULT NULL COMMENT '目标业务系统ID（ssl_ca_system.id；必选，签发与台账归属依据）',
+  `cert_usage` varchar(16) DEFAULT NULL COMMENT '证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS',
+  `subject_type` varchar(16) NOT NULL DEFAULT 'PERSON' COMMENT '申请主体类型（对齐EJBCA End Entity类型）：PERSON-人员签名 DEVICE-设备/端点 SYSTEM-系统服务端',
+  `subject_ref` varchar(128) DEFAULT NULL COMMENT '申请主体标识：PERSON-工号（与employee_no同源） DEVICE-主机名/设备序列号 SYSTEM-系统编码',
   `template_snapshot` text COMMENT '批准时固化的证书模板策略JSON（算法/有效期/KeyUsage/EKU/策略OID），签发按快照执行',
   `san` varchar(500) DEFAULT NULL COMMENT 'SAN列表（DNS/IP，逗号分隔）',
   `public_key_pem` mediumtext COMMENT '申请方公钥PEM（自持私钥场景，可为空则由CA在线生成）',
@@ -723,14 +735,17 @@ CREATE TABLE `ssl_ca_cert` (
   `company_uscc` varchar(32) NOT NULL DEFAULT 'default' COMMENT '所属公司（统一社会信用代码）；default=存量单根兼容值',
   `owner_name` varchar(200) DEFAULT NULL COMMENT '归属单位（院内=公司名，外部对端=对方机构名）',
   `cert_source` varchar(16) NOT NULL DEFAULT 'ISSUED' COMMENT '证书来源：ISSUED=本院签发 IMPORTED=外部导入',
-  `system_name` varchar(128) DEFAULT NULL COMMENT '系统维度(证书主体O);ROOT为NULL',
+  `system_name` varchar(128) DEFAULT NULL COMMENT '系统维度(证书主体O快照);ROOT为NULL',
+  `system_id` bigint DEFAULT NULL COMMENT '所属业务系统ID（ssl_ca_system.id；ROOT为NULL）',
+  `cert_usage` varchar(16) DEFAULT NULL COMMENT '证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS OTHER-其他',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_serial` (`serial_hex`),
   KEY `idx_type_status` (`cert_type`,`status`),
   KEY `idx_subject` (`subject_cn`),
   KEY `idx_valid_to` (`valid_to`),
   KEY `idx_company` (`company_uscc`,`status`),
-  KEY `idx_company_serial` (`company_uscc`,`serial_hex`)
+  KEY `idx_company_serial` (`company_uscc`,`serial_hex`),
+  KEY `idx_cert_system_usage` (`company_uscc`,`system_id`,`cert_usage`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA证书总账（根CA+签发证书）';
 
 -- ----------------------------
@@ -741,11 +756,13 @@ CREATE TABLE `ssl_cert_template` (
   `template_code` varchar(32) NOT NULL COMMENT '模板编码：SERVER_COMM-公司通信/DOCTOR_SIGN-医生签名/SUB_CA-二级CA',
   `template_name` varchar(64) NOT NULL COMMENT '模板名称',
   `cert_type` varchar(16) NOT NULL COMMENT '证书类型：SERVER/CLIENT/SUB_CA',
+  `cert_usage` varchar(16) DEFAULT NULL COMMENT '证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS；SUB_CA为空',
   `algorithm` varchar(32) NOT NULL DEFAULT 'SM2' COMMENT '算法：RSA2048 / SM2',
   `validity_days` int NOT NULL DEFAULT '365' COMMENT '默认有效期（天）',
   `key_usage` varchar(64) NOT NULL COMMENT 'KeyUsage：digitalSignature,keyEncipherment,keyCertSign,cRLSign',
   `ext_key_usage` varchar(64) DEFAULT NULL COMMENT 'EKU：serverAuth/clientAuth（SUB_CA 为空）',
   `policy_oid` varchar(64) DEFAULT NULL COMMENT '证书策略OID（GM/T 0015 证书格式扩展）',
+  `ca_system_name` varchar(128) DEFAULT NULL COMMENT '绑定的签发CA宿主系统名（对齐DigiCert：一个证书profile对应一张签发CA）；NULL=公司域默认SUB_CA',
   `builtin` tinyint NOT NULL DEFAULT '0' COMMENT '1-内置模板(不可删除) 0-自定义',
   `description` varchar(500) DEFAULT NULL COMMENT '模板说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID（ssl_sys_user.id；内置模板播种为 NULL）',

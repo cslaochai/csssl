@@ -19,8 +19,6 @@ csssl:
   # 私钥加密（SM4）主密钥：留空则首启生成随机密钥落盘 store-dir/master.key（本机联调可接受）
   key-vault:
     master-key: ""
-  # 私钥下载开关：开发期允许管理后台下载私钥
-  allow-private-key-download: true
   # 申请单状态变更推送 HIS：签名私钥必填（缺失则拒绝启动，不再自动生成兜底）
   # 本机开发写固定值，跨重启不变；生产由 SSL_HIS_PUSH_SIGN_KEY 注入，绝不复用本项
   his-push:

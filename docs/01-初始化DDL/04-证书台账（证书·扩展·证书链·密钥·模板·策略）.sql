@@ -35,14 +35,17 @@ CREATE TABLE `ssl_ca_cert` (
   `company_uscc` varchar(32) NOT NULL DEFAULT 'default' COMMENT '所属公司（统一社会信用代码）；default=存量单根兼容值',
   `owner_name` varchar(200) DEFAULT NULL COMMENT '归属单位（院内=公司名，外部对端=对方机构名）',
   `cert_source` varchar(16) NOT NULL DEFAULT 'ISSUED' COMMENT '证书来源：ISSUED=本院签发 IMPORTED=外部导入',
-  `system_name` varchar(128) DEFAULT NULL COMMENT '系统维度(证书主体O);ROOT为NULL',
+  `system_name` varchar(128) DEFAULT NULL COMMENT '系统维度(证书主体O快照);ROOT为NULL',
+  `system_id` bigint DEFAULT NULL COMMENT '所属业务系统ID（ssl_ca_system.id；ROOT为NULL）',
+  `cert_usage` varchar(16) DEFAULT NULL COMMENT '证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS OTHER-其他',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_serial` (`serial_hex`),
   KEY `idx_type_status` (`cert_type`,`status`),
   KEY `idx_subject` (`subject_cn`),
   KEY `idx_valid_to` (`valid_to`),
   KEY `idx_company` (`company_uscc`,`status`),
-  KEY `idx_company_serial` (`company_uscc`,`serial_hex`)
+  KEY `idx_company_serial` (`company_uscc`,`serial_hex`),
+  KEY `idx_cert_system_usage` (`company_uscc`,`system_id`,`cert_usage`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA证书总账（根CA+签发证书）';
 
 -- ----------------------------
@@ -53,11 +56,13 @@ CREATE TABLE `ssl_cert_template` (
   `template_code` varchar(32) NOT NULL COMMENT '模板编码：SERVER_COMM-公司通信/DOCTOR_SIGN-医生签名/SUB_CA-二级CA',
   `template_name` varchar(64) NOT NULL COMMENT '模板名称',
   `cert_type` varchar(16) NOT NULL COMMENT '证书类型：SERVER/CLIENT/SUB_CA',
+  `cert_usage` varchar(16) DEFAULT NULL COMMENT '证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS；SUB_CA为空',
   `algorithm` varchar(32) NOT NULL DEFAULT 'SM2' COMMENT '算法：RSA2048 / SM2',
   `validity_days` int NOT NULL DEFAULT '365' COMMENT '默认有效期（天）',
   `key_usage` varchar(64) NOT NULL COMMENT 'KeyUsage：digitalSignature,keyEncipherment,keyCertSign,cRLSign',
   `ext_key_usage` varchar(64) DEFAULT NULL COMMENT 'EKU：serverAuth/clientAuth（SUB_CA 为空）',
   `policy_oid` varchar(64) DEFAULT NULL COMMENT '证书策略OID（GM/T 0015 证书格式扩展）',
+  `ca_system_name` varchar(128) DEFAULT NULL COMMENT '绑定的签发CA宿主系统名（对齐DigiCert：一个证书profile对应一张签发CA）；NULL=公司域默认SUB_CA',
   `builtin` tinyint NOT NULL DEFAULT '0' COMMENT '1-内置模板(不可删除) 0-自定义',
   `description` varchar(500) DEFAULT NULL COMMENT '模板说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID（ssl_sys_user.id；内置模板播种为 NULL）',

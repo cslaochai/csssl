@@ -29,17 +29,33 @@
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="pageRows" :max-height="tableMaxHeight" stripe style="width: 100%">
-        <el-table-column class-name="cell-mono" label="角色编码" prop="roleCode" width="150"/>
-        <el-table-column label="角色名称" prop="roleName" width="180"/>
-        <el-table-column label="职责说明" min-width="360" prop="roleDesc" show-overflow-tooltip/>
-        <el-table-column align="right" fixed="right" label="操作" width="220">
+        <el-table-column class-name="cell-mono" label="角色编码" prop="roleCode" width="180"/>
+        <el-table-column label="角色名称" prop="roleName" width="170"/>
+        <el-table-column label="角色类型" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.builtin === 1 ? 'danger' : 'success'" effect="plain" size="small">
+              {{ row.builtin === 1 ? '系统角色' : '自定义角色' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="职责说明" min-width="260" prop="roleDesc" show-overflow-tooltip/>
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{
+                row.status === 1 ? '启用' : '停用'
+              }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180" prop="createdAt"/>
+        <el-table-column align="right" fixed="right" label="操作" width="240">
           <template #default="{ row }">
             <el-button link size="small" type="primary" @click="onRowDetail(row)">详情</el-button>
             <el-button v-perm="'role:update'" :icon="Edit" link size="small" type="primary" @click="openEdit(row)">
               编辑
             </el-button>
             <el-button v-perm="'role:perm'" :icon="Setting" link size="small" type="primary" @click="openPerms(row)">
-              角色授权
+              菜单权限
             </el-button>
           </template>
         </el-table-column>
@@ -90,29 +106,22 @@
     <el-dialog
         v-model="permVisible"
         :close-on-click-modal="false"
-        :title="`角色授权 - ${permRole ? permRole.roleName : ''}`"
+        :title="`配置菜单权限 - ${permRole ? permRole.roleName : ''}`"
         destroy-on-close
         width="760px"
     >
-      <el-alert
-          :closable="false"
-          show-icon
-          style="margin-bottom: 12px"
-          title="只能在该角色的法定职责边界内授权：置灰项超出 GM/T 0034 分权边界，不可勾选；保存后即时生效"
-          type="warning"
-      />
       <div class="perm-summary">
         <span class="perm-summary-item">已授权 <b>{{ checkedCount }}</b> 项</span>
-        <span class="perm-summary-item">法定可授 {{ permCatalog.filter(i => i.allowed).length }} 项</span>
-        <el-button link size="small" type="primary" @click="checkAllAllowed">勾选全部可授权项</el-button>
-        <el-button link size="small" type="danger" @click="clearChecked">清空</el-button>
+        <span class="perm-summary-ops">
+          <el-button size="small" type="primary" @click="checkAllAllowed">勾选全部</el-button>
+          <el-button size="small" @click="clearChecked">清空</el-button>
+        </span>
       </div>
       <div v-loading="permLoading" class="perm-tree-wrap">
         <el-tree
             ref="permTreeRef"
             :data="permTree"
             :props="{ label: 'label', children: 'children' }"
-            check-strictly
             default-expand-all
             node-key="key"
             show-checkbox
@@ -121,12 +130,6 @@
           <template #default="{ data }">
             <span class="perm-node">
               <span class="perm-node-label">{{ data.label }}</span>
-              <el-tag v-if="data.isGroup" effect="plain" size="small" type="info">分组</el-tag>
-              <el-tag v-else-if="data.type === 'MENU'" effect="plain" size="small" type="success">菜单</el-tag>
-              <el-tag v-else effect="plain" size="small">按钮</el-tag>
-              <el-tag v-if="data.isGroup ? false : !data.allowed" effect="plain" size="small"
-                      type="danger">法定越界</el-tag>
-              <span v-if="data.note" class="perm-node-note">{{ data.note }}</span>
             </span>
           </template>
         </el-tree>
@@ -139,50 +142,16 @@
       </template>
     </el-dialog>
 
-    <!-- 角色详情：档案信息 + 已授权的菜单/按钮明细（只读，供管理员巡检） -->
-    <el-dialog v-model="detailVisible" :title="`角色详情：${detail?.roleName || ''}`" width="960px">
-      <el-descriptions :column="2" border>
+    <!-- 角色详情：仅档案信息（授权查看走「菜单权限」按钮） -->
+    <el-dialog v-model="detailVisible" :title="`角色详情：${detail?.roleName || ''}`" width="560px">
+      <el-descriptions :column="2" label-width="92px" border>
         <el-descriptions-item label="角色编码">{{ detail?.roleCode }}</el-descriptions-item>
         <el-descriptions-item label="角色名称">{{ detail?.roleName }}</el-descriptions-item>
+        <el-descriptions-item label="角色类型">{{ detail?.builtin === 1 ? '系统角色' : '自定义角色' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ detail?.status === 1 ? '启用' : '停用' }}</el-descriptions-item>
         <el-descriptions-item label="职责说明" :span="2">{{ detail?.roleDesc || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间" :span="2">{{ detail?.createdAt || '-' }}</el-descriptions-item>
       </el-descriptions>
-
-      <div class="detail-perm-head">
-        <span class="detail-perm-title">已授权权限</span>
-      </div>
-      <el-alert
-          v-if="detailPerm.error"
-          :closable="false"
-          :title="detailPerm.error"
-          show-icon
-          type="warning"
-      />
-      <div v-else v-loading="detailPerm.loading" class="detail-perm-wrap">
-        <div v-for="g in detailPerm.groups" :key="g.group" class="detail-perm-group">
-          <div class="detail-perm-group-title">
-            <span>{{ g.group }}</span>
-          </div>
-          <div class="detail-perm-tags">
-            <el-tag
-                v-for="item in g.granted"
-                :key="item.code"
-                :type="item.type === 'MENU' ? 'success' : 'primary'"
-                effect="light"
-                size="small"
-            >
-              {{ item.name }}
-            </el-tag>
-            <el-tooltip
-                v-for="item in g.rest"
-                :key="item.code"
-                :content="`法定可授但未授权：${item.name}`"
-                placement="top"
-            >
-              <el-tag class="detail-perm-tag-off" effect="plain" size="small" type="info">{{ item.name }}</el-tag>
-            </el-tooltip>
-          </div>
-        </div>
-      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="detailVisible = false">关闭</el-button>
@@ -196,7 +165,7 @@
 import {computed, nextTick, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import {Edit, Refresh, Search, Setting} from '@element-plus/icons-vue'
-import {getMyPerms, getRolePerms, getRolePermView, listRoles, saveRolePerms, updateRole} from '@/api/system'
+import {getMyPerms, getRolePerms, listRoles, saveRolePerms, updateRole} from '@/api/system'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {savePerms, saveRoleName} from '@/lib/perm'
@@ -277,50 +246,6 @@ function openEdit(row) {
 function onRowDetail(row) {
   detail.value = row
   detailVisible.value = true
-  loadDetailPerm(row.roleCode)
-}
-
-// ===== 详情里的授权明细（只读） =====
-const detailPerm = reactive({
-  loading: false,
-  error: '',
-  groups: []
-})
-
-async function loadDetailPerm(roleCode) {
-  Object.assign(detailPerm, {
-    loading: true,
-    error: '',
-    groups: []
-  })
-  try {
-    const res = await getRolePermView(roleCode)
-    const data = res.data || {}
-    const catalog = data.catalog || []
-    const granted = new Set(data.configured || [])
-    const groups = []
-    const groupMap = new Map()
-    for (const item of catalog) {
-      // 越界项不进明细：canonical 目录里也不该出现可授之外的授权
-      if (!item.allowed) continue
-      if (!groupMap.has(item.group)) {
-        const g = {group: item.group, granted: [], rest: []}
-        groupMap.set(item.group, g)
-        groups.push(g)
-      }
-      const g = groupMap.get(item.group)
-      if (granted.has(item.code)) {
-        g.granted.push(item)
-      } else {
-        g.rest.push(item)
-      }
-    }
-    detailPerm.groups = groups
-  } catch (e) {
-    detailPerm.error = '未能读取该角色的授权明细（仅系统管理员可查看），可尝试「角色授权」或联系系统管理员。'
-  } finally {
-    detailPerm.loading = false
-  }
 }
 
 async function onSaveEdit() {
@@ -355,7 +280,7 @@ async function openPerms(row) {
     const res = await getRolePerms(row.roleCode)
     const data = res.data || {}
     permCatalog.value = data.catalog || []
-    permTree.value = buildTree(permCatalog.value)
+    permTree.value = buildPermTree(permCatalog.value)
     const configured = data.configured || []
     // 只回显合法且允许的叶子（越界项即使库中存在也不勾选）
     const allowedCodes = new Set(permCatalog.value.filter(i => i.allowed).map(i => i.code))
@@ -371,36 +296,75 @@ async function openPerms(row) {
   }
 }
 
-function buildTree(catalog) {
-  const groups = []
-  const groupMap = new Map()
-  for (const item of catalog) {
-    if (!groupMap.has(item.group)) {
-      const group = {
-        key: `group:${item.group}`,
-        label: item.group,
-        isGroup: true,
-        disabled: true,
-        children: []
-      }
-      groupMap.set(item.group, group)
-      groups.push(group)
+// 目录分组与前端路由 meta.group 对齐：目录（一级）→ 菜单（二级）→ 按钮（三级）
+const MENU_DIR = {
+  'menu:dashboard': 'portal',
+  'menu:my-approvals': 'portal',
+  'menu:applications': 'business',
+  'menu:certs': 'business',
+  'menu:crl': 'business',
+  'menu:ocsp': 'business',
+  'menu:tsa': 'business',
+  'menu:root-ca': 'business',
+  'menu:companies': 'company',
+  'menu:company-ops': 'company',
+  'menu:templates': 'platform',
+  'menu:users': 'platform',
+  'menu:roles': 'platform',
+  'menu:audit': 'platform',
+  'menu:workflow': 'platform'
+}
+const DIR_LABEL = {
+  portal: '门户',
+  business: '证书业务',
+  company: '公司管理',
+  platform: '平台管理'
+}
+
+/** 按钮归属菜单（按编码前缀归到对应二级菜单） */
+function actionMenu(code) {
+  if (code.startsWith('app:')) return 'menu:applications'
+  if (code.startsWith('cert:')) return 'menu:certs'
+  if (code.startsWith('crl:')) return 'menu:crl'
+  if (code.startsWith('template:')) return 'menu:templates'
+  if (code.startsWith('ca:')) return 'menu:root-ca'
+  if (code === 'company:create' || code.startsWith('apiclient:')) return 'menu:companies'
+  if (code.startsWith('company:op:')) return 'menu:company-ops'
+  if (code.startsWith('user:')) return 'menu:users'
+  if (code.startsWith('role:')) return 'menu:roles'
+  if (code.startsWith('audit:')) return 'menu:audit'
+  if (code.startsWith('workflow:')) return 'menu:workflow'
+  return null
+}
+
+function buildPermTree(catalog) {
+  const menus = catalog.filter(i => i.type === 'MENU')
+  const actions = catalog.filter(i => i.type === 'ACTION')
+  const dirNodes = []
+  const dirMap = new Map()
+  const menuByCode = new Map()
+  for (const m of menus) {
+    const dir = MENU_DIR[m.code] || 'platform'
+    if (!dirMap.has(dir)) {
+      const node = {key: `dir:${dir}`, label: DIR_LABEL[dir] || dir, isDir: true, children: []}
+      dirMap.set(dir, node)
+      dirNodes.push(node)
     }
-    groupMap.get(item.group).children.push({
-      key: item.code,
-      label: item.name,
-      type: item.type,
-      note: item.note,
-      allowed: item.allowed,
-      disabled: !item.allowed
-    })
+    const menuNode = {key: m.code, label: m.name, allowed: m.allowed, disabled: !m.allowed, children: []}
+    dirMap.get(dir).children.push(menuNode)
+    menuByCode.set(m.code, menuNode)
   }
-  return groups
+  for (const a of actions) {
+    const parent = menuByCode.get(actionMenu(a.code))
+    const node = {key: a.code, label: a.name, allowed: a.allowed, disabled: !a.allowed}
+    if (parent) parent.children.push(node)
+  }
+  return dirNodes
 }
 
 function collectChecked() {
   const keys = permTreeRef.value?.getCheckedKeys() || []
-  return keys.filter(k => !String(k).startsWith('group:'))
+  return keys.filter(k => !String(k).startsWith('dir:'))
 }
 
 function onTreeCheck() {
@@ -451,50 +415,9 @@ onMounted(load)
 </script>
 
 <style scoped>
-.detail-perm-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 16px 0 8px;
-}
-
-.detail-perm-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #303133;
-}
-
-.detail-perm-wrap {
-  max-height: 42vh;
-  min-height: 120px;
-  overflow-y: auto;
-  padding: 4px 2px;
-}
-
-.detail-perm-group + .detail-perm-group {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed #ebeef5;
-}
-
-.detail-perm-group-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #303133;
-  margin-bottom: 6px;
-}
-
-.detail-perm-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.detail-perm-tag-off {
-  opacity: .55;
+:deep(.el-descriptions__label) {
+  white-space: nowrap;
+  width: 92px;
 }
 
 .form-hint {
@@ -507,10 +430,16 @@ onMounted(load)
 .perm-summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
   padding: 6px 0 10px;
   font-size: 13px;
   color: #606266;
+}
+
+.perm-summary-ops {
+  display: inline-flex;
+  gap: 8px;
 }
 
 .perm-summary-item b {
@@ -535,13 +464,5 @@ onMounted(load)
 .perm-node-label {
   font-size: 13px;
   color: #303133;
-}
-
-.perm-node-note {
-  font-size: 12px;
-  color: #909399;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>

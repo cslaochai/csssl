@@ -119,7 +119,15 @@ public class CompanyController {
         List<CompanyDetailVO.SystemBindingVO> rows = new ArrayList<>();
         for (CaSystemVO s : systems) {
             CompanyDetailVO.SystemBindingVO row = new CompanyDetailVO.SystemBindingVO();
+            row.setSystemId(s.getId());
             row.setSystemName(s.getSystemName());
+            row.setSystemCode(s.getSystemCode());
+            row.setSystemType(s.getSystemType());
+            row.setAllowedUsages(s.getAllowedUsages());
+            row.setDeployMode(s.getDeployMode());
+            row.setDeployLocation(s.getDeployLocation());
+            row.setCounterparty(s.getCounterparty());
+            row.setCertCount(s.getCertCount());
             ApiClientVO client = bySystem.remove(s.getSystemName());
             if (client != null) {
                 row.setAppId(client.getAppId());

@@ -2,6 +2,7 @@ package com.csssl.controller;
 
 import com.csssl.common.Result;
 import com.csssl.dto.CaSystemCreateDTO;
+import com.csssl.dto.CaSystemUpdateDTO;
 import com.csssl.dto.CompanyUsccDTO;
 import com.csssl.entity.LoginUser;
 import com.csssl.service.CaSystemService;
@@ -19,7 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 公司下的系统管理：系统名即证书主体 O，公司内唯一；每个系统对应一张专属二级 CA。
+ * 公司下的业务系统台账：系统名即证书主体 O，公司内唯一；系统是证书的归属单元，
+ * 与二级 CA 解耦（同一 CA 可按不同用途为多个系统签发，用途由模板 profile 与系统允许范围共同约束）。
  */
 @RestController
 @RequestMapping("/admin/systems")
@@ -44,6 +46,16 @@ public class CaSystemController {
     public Result<CaSystemVO> create(@Valid @RequestBody CaSystemCreateDTO body, HttpServletRequest request) {
         LoginUser user = UserUtils.requireLoginUser();
         return Result.success("系统已创建", caSystemService.create(body, user, clientIp(request)));
+    }
+
+    /**
+     * 更新系统档案（公司管理员 / 接入凭证管理员）：维护类型、允许用途、部署信息与启停。
+     */
+    @PreAuthorize("hasAnyAuthority('company:create', 'apiclient:manage')")
+    @PostMapping("/update")
+    public Result<CaSystemVO> update(@RequestBody CaSystemUpdateDTO body, HttpServletRequest request) {
+        LoginUser user = UserUtils.requireLoginUser();
+        return Result.success("系统已更新", caSystemService.update(body, user, clientIp(request)));
     }
 
     private String clientIp(HttpServletRequest request) {

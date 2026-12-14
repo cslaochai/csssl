@@ -192,9 +192,8 @@ public final class CertUtil {
                                                   String certType, int validityDays, String san,
                                                   String crlUrl, String ocspUrl,
                                                   String keyUsage, String extKeyUsage, String policyOid) {
-        KeyPurposeId eku = ekuPurpose(extKeyUsage);
         return issue(subject, subjectPub, caCert, caKey, certType, validityDays, san, crlUrl, ocspUrl,
-                keyUsageBits(keyUsage), eku, policyOid);
+                keyUsageBits(keyUsage), ekuPurposes(extKeyUsage), policyOid);
     }
 
     /** KeyUsage 字符串（逗号分隔）→ BC 位掩码 */
@@ -223,16 +222,40 @@ public final class CertUtil {
         return bits;
     }
 
-    /** EKU 字符串 → BC KeyPurposeId（空/null 返回 null 即不加 EKU 扩展） */
+    /**
+     * EKU 字符串 → BC KeyPurposeId（空/null 返回 null 即不加 EKU 扩展）。
+     * 支持多个用途以逗号分隔（首项映射；多 EKU 场景用 {@link #ekuPurposes}）。
+     */
     public static KeyPurposeId ekuPurpose(String extKeyUsage) {
+        return ekuPurposes(extKeyUsage).stream().findFirst().orElse(null);
+    }
+
+    /**
+     * EKU 字符串（逗号分隔）→ BC KeyPurposeId 列表：人员签名应配 documentSigning/clientAuth，
+     * 服务端与设备通信用 serverAuth；空/null 返回空列表（不加 EKU 扩展）。
+     */
+    public static java.util.List<KeyPurposeId> ekuPurposes(String extKeyUsage) {
+        java.util.List<KeyPurposeId> out = new java.util.ArrayList<>();
         if (extKeyUsage == null || extKeyUsage.isBlank()) {
-            return null;
+            return out;
         }
-        return switch (extKeyUsage.trim().toLowerCase()) {
-            case "serverauth" -> KeyPurposeId.id_kp_serverAuth;
-            case "clientauth" -> KeyPurposeId.id_kp_clientAuth;
-            default -> throw new IllegalArgumentException("不支持的 EKU：" + extKeyUsage + "（仅支持 serverAuth / clientAuth）");
-        };
+        for (String item : extKeyUsage.split(",")) {
+            String v = item.trim().toLowerCase();
+            if (v.isEmpty()) {
+                continue;
+            }
+            switch (v) {
+                case "serverauth" -> out.add(KeyPurposeId.id_kp_serverAuth);
+                case "clientauth" -> out.add(KeyPurposeId.id_kp_clientAuth);
+                case "documentsigning", "nonrepudiation" -> out.add(KeyPurposeId.getInstance(
+                        new ASN1ObjectIdentifier("1.3.6.1.5.5.7.3.36"))); // id-kp-documentSigning
+                case "emailprotection" -> out.add(KeyPurposeId.id_kp_emailProtection);
+                case "codesigning" -> out.add(KeyPurposeId.id_kp_codeSigning);
+                default -> throw new IllegalArgumentException("不支持的 EKU：" + item.trim()
+                        + "（支持 serverAuth / clientAuth / documentSigning / emailProtection / codeSigning）");
+            }
+        }
+        return out;
     }
 
     /** 用签发CA签发证书（CSR 场景：主体与公钥取自 CSR） */
@@ -303,7 +326,7 @@ public final class CertUtil {
             PublicKey pub = PemUtil.parsePublicKey(publicKeyPem);
             X500Name subject = new X500Name(subjectDn);
             return issue(subject, pub, caCert, caKey, certType, validityDays, san, crlUrl, ocspUrl,
-                    keyUsageBits(keyUsage), ekuPurpose(extKeyUsage), policyOid);
+                    keyUsageBits(keyUsage), ekuPurposes(extKeyUsage), policyOid);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -317,11 +340,14 @@ public final class CertUtil {
                                         String certType, int validityDays, String san,
                                         String crlUrl, String ocspUrl) {
         boolean isSubCa = "SUB_CA".equalsIgnoreCase(certType);
+        // SM2/RSA 的 KeyUsage 差异：EC 密钥无法做 keyEncipherment，服务端用途应配 digitalSignature+keyAgreement
+        boolean ecKey = subjectPub instanceof java.security.interfaces.ECPublicKey;
+        int serverBits = ecKey
+                ? KeyUsage.digitalSignature | KeyUsage.keyAgreement
+                : KeyUsage.digitalSignature | KeyUsage.keyEncipherment;
         int legacyBits = isSubCa
                 ? KeyUsage.keyCertSign | KeyUsage.cRLSign
-                : ("CLIENT".equalsIgnoreCase(certType)
-                        ? KeyUsage.digitalSignature
-                        : KeyUsage.digitalSignature | KeyUsage.keyEncipherment);
+                : ("CLIENT".equalsIgnoreCase(certType) ? KeyUsage.digitalSignature : serverBits);
         KeyPurposeId legacyEku = isSubCa ? null
                 : ("CLIENT".equalsIgnoreCase(certType)
                         ? KeyPurposeId.id_kp_clientAuth : KeyPurposeId.id_kp_serverAuth);
@@ -335,6 +361,16 @@ public final class CertUtil {
                                           String certType, int validityDays, String san,
                                           String crlUrl, String ocspUrl,
                                           int keyUsageBits, KeyPurposeId eku, String policyOid) {
+        return issue(subject, subjectPub, caCert, caKey, certType, validityDays, san, crlUrl, ocspUrl,
+                keyUsageBits, eku == null ? List.of() : List.of(eku), policyOid);
+    }
+
+    /** 签发通用入口（模板化多 EKU 版）：EKU 列表为空时不加扩展 */
+    private static X509Certificate issue(X500Name subject, PublicKey subjectPub,
+                                          X509Certificate caCert, PrivateKey caKey,
+                                          String certType, int validityDays, String san,
+                                          String crlUrl, String ocspUrl,
+                                          int keyUsageBits, List<KeyPurposeId> ekus, String policyOid) {
         try {
             BigInteger serial = randomSerial();
             Date notBefore = new Date();
@@ -349,8 +385,9 @@ public final class CertUtil {
             builder.addExtension(Extension.basicConstraints, true,
                     isSubCa ? new BasicConstraints(1) : new BasicConstraints(false));
             builder.addExtension(Extension.keyUsage, true, new KeyUsage(keyUsageBits));
-            if (eku != null) {
-                builder.addExtension(Extension.extendedKeyUsage, false, new ExtendedKeyUsage(eku));
+            if (ekus != null && !ekus.isEmpty()) {
+                builder.addExtension(Extension.extendedKeyUsage, false,
+                        new ExtendedKeyUsage(ekus.toArray(new KeyPurposeId[0])));
             }
             if (policyOid != null && !policyOid.isBlank()) {
                 builder.addExtension(Extension.certificatePolicies, false,

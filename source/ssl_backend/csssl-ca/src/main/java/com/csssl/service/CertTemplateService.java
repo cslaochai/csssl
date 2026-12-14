@@ -141,10 +141,11 @@ public class CertTemplateService {
         tpl.setTemplateCode(required(body.getTemplateCode(), "templateCode"));
         tpl.setTemplateName(required(body.getTemplateName(), "templateName"));
         tpl.setCertType(validateType(body.getCertType()));
+        tpl.setCertUsage(validateUsage(tpl.getCertType(), body.getCertUsage()));
         tpl.setAlgorithm(validateAlgorithm(body.getAlgorithm() == null || body.getAlgorithm().isBlank()
                 ? CertUtil.ALG_SM2 : body.getAlgorithm().trim().toUpperCase()));
         tpl.setValidityDays(parseDays(body.getValidityDays()));
-        tpl.setKeyUsage(validateKeyUsage(body.getKeyUsage()));
+        tpl.setKeyUsage(validateKeyUsage(body.getKeyUsage(), tpl.getAlgorithm()));
         String eku = body.getExtKeyUsage();
         if (eku != null && !eku.isBlank()) {
             // 校验 EKU 合法性（SUB_CA 不应配置 EKU）
@@ -169,6 +170,7 @@ public class CertTemplateService {
                         + "，有效期=" + tpl.getValidityDays() + "天"
                         + "，KeyUsage=" + tpl.getKeyUsage() + "，EKU=" + nz(tpl.getExtKeyUsage())
                         + "，策略OID=" + nz(tpl.getPolicyOid())
+                        + "，用途=" + nz(tpl.getCertUsage())
                         + "，归属=" + (tpl.getCompanyUscc() == null ? "全局" : tpl.getCompanyUscc()),
                 ip, rowCompany(tpl));
         return tpl;
@@ -189,6 +191,7 @@ public class CertTemplateService {
         String oldKeyUsage = tpl.getKeyUsage();
         String oldEku = tpl.getExtKeyUsage();
         String oldPolicyOid = tpl.getPolicyOid();
+        String oldCertUsage = tpl.getCertUsage();
         String oldDescription = tpl.getDescription();
 
         if (body.getTemplateName() != null && !body.getTemplateName().isBlank()) {
@@ -201,7 +204,7 @@ public class CertTemplateService {
             tpl.setValidityDays(parseDays(body.getValidityDays()));
         }
         if (body.getKeyUsage() != null && !body.getKeyUsage().isBlank()) {
-            tpl.setKeyUsage(validateKeyUsage(body.getKeyUsage()));
+            tpl.setKeyUsage(validateKeyUsage(body.getKeyUsage(), tpl.getAlgorithm()));
         }
         if (body.getExtKeyUsage() != null) {
             String eku = body.getExtKeyUsage();
@@ -214,6 +217,10 @@ public class CertTemplateService {
             } else {
                 tpl.setExtKeyUsage(null);
             }
+        }
+        if (body.getCertUsage() != null) {
+            tpl.setCertUsage(body.getCertUsage().isBlank() ? null
+                    : validateUsage(tpl.getCertType(), body.getCertUsage()));
         }
         if (body.getPolicyOid() != null) {
             tpl.setPolicyOid(blankToNull(body.getPolicyOid()));
@@ -230,6 +237,7 @@ public class CertTemplateService {
         addChange(changes, "KeyUsage", oldKeyUsage, tpl.getKeyUsage());
         addChange(changes, "EKU", oldEku, tpl.getExtKeyUsage());
         addChange(changes, "策略OID", oldPolicyOid, tpl.getPolicyOid());
+        addChange(changes, "证书用途", oldCertUsage, tpl.getCertUsage());
         addChange(changes, "描述", oldDescription, tpl.getDescription());
         auditService.record(actor, "TEMPLATE_UPDATE", String.valueOf(id),
                 "更新证书模板：" + tpl.getTemplateCode() + "（" + tpl.getTemplateName() + "）"
@@ -270,12 +278,38 @@ public class CertTemplateService {
         return algorithm;
     }
 
-    private String validateKeyUsage(String keyUsage) {
+    private String validateKeyUsage(String keyUsage, String algorithm) {
         if (keyUsage == null || keyUsage.isBlank()) {
             throw new IllegalArgumentException("证书模板必须配置 KeyUsage");
         }
-        CertUtil.keyUsageBits(keyUsage);
+        int bits = CertUtil.keyUsageBits(keyUsage);
+        // SM2（EC 密钥）不能做密钥加密：GB/T 20518 下服务端用途应配 keyAgreement，避免签出无法使用的证书
+        if ("SM2".equalsIgnoreCase(algorithm) && (bits & CertUtil.keyUsageBits("keyEncipherment")) != 0) {
+            throw new IllegalArgumentException("SM2 证书不支持 keyEncipherment，请改用 digitalSignature,keyAgreement");
+        }
         return keyUsage.trim();
+    }
+
+    /**
+     * 校验证书用途：SUB_CA 模板不挂用途；其余模板若填写用途，则证书类型必须与用途默认类型自洽。
+     * 留空表示存量模板（签发时按证书类型回退推断）。
+     */
+    private String validateUsage(String certType, String usage) {
+        if (usage == null || usage.isBlank()) {
+            return null;
+        }
+        com.csssl.enums.CertUsageEnum u = com.csssl.enums.CertUsageEnum.fromCode(usage);
+        if (u == null) {
+            throw new IllegalArgumentException("证书用途仅支持 PERSON_SIGN / DEVICE_COMM / SERVER_TLS / OTHER");
+        }
+        if ("SUB_CA".equals(certType)) {
+            throw new IllegalArgumentException("SUB_CA 模板不配置证书用途");
+        }
+        if (u.getDefaultCertType() != null && !u.getDefaultCertType().equals(certType)) {
+            throw new IllegalArgumentException("用途 " + u.getLabel() + " 要求证书类型为 "
+                    + u.getDefaultCertType() + "，与当前类型 " + certType + " 不一致");
+        }
+        return u.getCode();
     }
 
     private int parseDays(Integer v) {

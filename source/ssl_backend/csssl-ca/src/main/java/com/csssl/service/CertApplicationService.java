@@ -336,6 +336,9 @@ public class CertApplicationService {
         // 主体DN 受控校验（O 受公司管控）+ 强制 OU=员工编号；同公司内员工编号不得重复
         String employeeNo = checkSubjectDnCompany(subjectDn, company);
         ensureEmployeeNoUnique(company, employeeNo);
+        String subjectType = resolveSubjectType(tpl, body);
+        CaSystem system = resolveSystem(body, company, subjectType);
+        String certUsage = resolveUsage(tpl, system, subjectType);
 
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
@@ -344,10 +347,14 @@ public class CertApplicationService {
         app.setSubjectDn(subjectDn.trim());
         app.setEmployeeNo(employeeNo);
         app.setTemplateId(templateId);
+        app.setSystemId(system.getId());
+        app.setSystemName(system.getSystemName());
+        app.setCertUsage(certUsage);
+        app.setSubjectType(subjectType);
+        app.setSubjectRef(resolveSubjectRef(subjectType, employeeNo, system, body));
         app.setSan(blankToNull(body.getSan()));
         app.setPublicKeyPem(publicKeyPem.trim());
         app.setDescription(blankToNull(body.getDescription()));
-        app.setSystemName(blankToNull(body.getSystemName()));
         app.setStatus(CertApplicationStatusEnum.PENDING.getCode());
         app.setChannel("WEB");
         app.setAppliedByUserId(loginUser == null ? null : loginUser.getUserId());
@@ -378,6 +385,9 @@ public class CertApplicationService {
         // 主体DN 受控校验（O 受公司管控）+ 强制 OU=员工编号；同公司内员工编号不得重复
         String employeeNo = checkSubjectDnCompany(subjectDn, company);
         ensureEmployeeNoUnique(company, employeeNo);
+        String subjectType = resolveSubjectType(tpl, body);
+        CaSystem system = resolveSystem(body, company, subjectType);
+        String certUsage = resolveUsage(tpl, system, subjectType);
 
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
@@ -386,10 +396,14 @@ public class CertApplicationService {
         app.setSubjectDn(subjectDn.trim());
         app.setEmployeeNo(employeeNo);
         app.setTemplateId(templateId);
+        app.setSystemId(system.getId());
+        app.setSystemName(system.getSystemName());
+        app.setCertUsage(certUsage);
+        app.setSubjectType(subjectType);
+        app.setSubjectRef(resolveSubjectRef(subjectType, employeeNo, system, body));
         app.setSan(blankToNull(body.getSan()));
         app.setPublicKeyPem(publicKeyPem.trim());
         app.setDescription(blankToNull(body.getDescription()));
-        app.setSystemName(blankToNull(body.getSystemName()));
         app.setStatus(CertApplicationStatusEnum.PENDING.getCode());
         app.setChannel("WEB");
         app.setAppliedByUserId(userId);
@@ -516,6 +530,14 @@ public class CertApplicationService {
 
         CertTemplate tpl = templateService.detailVisible(app.getTemplateId(), app.getCompanyUscc());
         app.setTemplateSnapshot(snapshotJson(tpl));
+        // 用途在批准时随模板一并固化；系统已标注时再校验一次系统仍允许该用途（防止审核期间系统被收窄权限）
+        if (app.getSystemId() != null) {
+            CaSystem system = caSystemService.requireById(app.getCompanyUscc(), app.getSystemId());
+            app.setSystemName(system.getSystemName());
+            app.setCertUsage(resolveUsage(tpl, system, app.getSubjectType()));
+        } else if (app.getCertUsage() == null) {
+            app.setCertUsage(tpl.getCertUsage());
+        }
         app.setStatus(CertApplicationStatusEnum.APPROVED.getCode());
         app.setReviewedByUserId(loginUser == null ? null : loginUser.getUserId());
         app.setReviewedByName(loginUser == null ? null : loginUser.getRealName());
@@ -599,12 +621,21 @@ public class CertApplicationService {
         // 签发一律按快照执行，不重查可变模板最新值；存量单无快照时回退现查模板（模板须仍存在）
         CertService.IssuePolicy policy = parseSnapshot(app);
         // 公司版正式入口：落到申请单受理公司根域（requireCompanyMatch 已保证 effCompany==申请单域）
-        // systemName 优先取申请单自带值，缺失时回落到该公司首个系统名（保证签发路径必有 SUB_CA）
-        String systemName = app.getSystemName() != null ? app.getSystemName()
-                : caSystemService.firstSystemName(effCompany);
-        CertVO vo = certService.issueWithPublicKey(effCompany, systemName, req, policy, actor, ip);
+        // 目标业务系统由申请单携带（systemId 为准，systemName 兼容存量单）；证书按系统+用途入台账
+        CaSystem system = app.getSystemId() != null
+                ? caSystemService.requireById(effCompany, app.getSystemId())
+                : caSystemService.requireByName(effCompany,
+                app.getSystemName() != null ? app.getSystemName() : caSystemService.firstSystemName(effCompany));
+        // 外部签发系统（如医保前置机）只登记台账：即便历史单，也不允许用本域 SUB_CA 代签
+        if (!com.csssl.enums.CertUsageEnum.PERSON_SIGN.getCode().equals(app.getCertUsage())) {
+            caSystemService.requireIssuable(system);
+        }
+        CertVO vo = certService.issueWithPublicKey(effCompany, system.getSystemName(), system.getId(),
+                app.getCertUsage(), req, policy, actor, ip);
 
         app.setStatus(CertApplicationStatusEnum.ISSUED.getCode());
+        app.setSystemName(system.getSystemName());
+        app.setSystemId(system.getId());
         app.setIssuedCertId(Long.valueOf(vo.getId()));
         applicationMapper.updateById(app);
         auditService.record(actor, "RA_ISSUE", app.getApplyNo(),
@@ -844,6 +875,7 @@ public class CertApplicationService {
         snapshot.put("keyUsage", tpl.getKeyUsage());
         snapshot.put("extKeyUsage", tpl.getExtKeyUsage());
         snapshot.put("policyOid", tpl.getPolicyOid());
+        snapshot.put("certUsage", tpl.getCertUsage());
         try {
             return objectMapper.writeValueAsString(snapshot);
         } catch (Exception e) {
@@ -861,13 +893,15 @@ public class CertApplicationService {
         }
         try {
             JsonNode node = objectMapper.readTree(app.getTemplateSnapshot());
+            String usage = text(node, "certUsage");
             return new CertService.IssuePolicy(
                     text(node, "certType"),
                     text(node, "algorithm"),
                     node.hasNonNull("validityDays") ? node.get("validityDays").asInt() : null,
                     text(node, "keyUsage"),
                     text(node, "extKeyUsage"),
-                    text(node, "policyOid"));
+                    text(node, "policyOid"),
+                    usage != null ? usage : app.getCertUsage());
         } catch (Exception e) {
             throw new IllegalStateException("模板策略快照解析失败（申请单 " + app.getApplyNo() + "）: " + e.getMessage(), e);
         }
@@ -875,7 +909,90 @@ public class CertApplicationService {
 
     private CertService.IssuePolicy snapshotOf(CertTemplate tpl) {
         return new CertService.IssuePolicy(tpl.getCertType(), tpl.getAlgorithm(), tpl.getValidityDays(),
-                tpl.getKeyUsage(), tpl.getExtKeyUsage(), tpl.getPolicyOid());
+                tpl.getKeyUsage(), tpl.getExtKeyUsage(), tpl.getPolicyOid(), tpl.getCertUsage());
+    }
+
+    /**
+     * 解析申请主体类型（对齐 EJBCA End Entity 类型 PERSON / DEVICE / SYSTEM）。
+     * 前端显式传值优先；不传时按模板证书类型推断：CLIENT→人员，SERVER→设备/服务端。
+     */
+    private String resolveSubjectType(CertTemplate tpl, ApplicationSubmitDTO body) {
+        String raw = body.getSubjectType();
+        if (raw != null && !raw.isBlank()) {
+            String type = raw.trim().toUpperCase();
+            if (!"PERSON".equals(type) && !"DEVICE".equals(type) && !"SYSTEM".equals(type)) {
+                throw new IllegalArgumentException("申请主体类型只支持 PERSON / DEVICE / SYSTEM");
+            }
+            return type;
+        }
+        return "CLIENT".equalsIgnoreCase(tpl.getCertType()) ? "PERSON" : "DEVICE";
+    }
+
+    /**
+     * 申请主体标识：人员取工号（与 DN 内 OU 同源），设备取显式标识或首个 SAN，系统取系统编码。
+     */
+    private String resolveSubjectRef(String subjectType, String employeeNo, CaSystem system,
+                                     ApplicationSubmitDTO body) {
+        String explicit = body.getSubjectRef();
+        if ("PERSON".equals(subjectType)) {
+            return employeeNo;
+        }
+        if (explicit != null && !explicit.isBlank()) {
+            return explicit.trim();
+        }
+        if ("SYSTEM".equals(subjectType)) {
+            return system.getSystemCode() != null ? system.getSystemCode() : system.getSystemName();
+        }
+        String san = body.getSan();
+        if (san != null && !san.isBlank()) {
+            String first = san.split(",")[0].trim();
+            return first.isEmpty() ? null : first;
+        }
+        return null;
+    }
+
+    /**
+     * 解析目标业务系统：优先 systemId（新前端），兼容按 systemName 定位的旧调用。
+     *
+     * <p>人员签名证书不强制归属系统（人不是系统的附属物），缺省回落公司首个系统仅作台账归属；
+     * 设备/系统类证书必须显式指定系统，且系统处于「本平台签发」状态——外部签发系统（如医保前置机）
+     * 只登记台账，本域 SUB_CA 不得代签。</p>
+     */
+    private CaSystem resolveSystem(ApplicationSubmitDTO body, String company, String subjectType) {
+        CaSystem system;
+        if (body.getSystemId() != null) {
+            system = caSystemService.requireById(company, body.getSystemId());
+        } else if (body.getSystemName() != null && !body.getSystemName().isBlank()) {
+            system = caSystemService.requireByName(company, body.getSystemName());
+        } else if ("PERSON".equals(subjectType)) {
+            system = caSystemService.firstIssuableForCompany(company);
+        } else {
+            throw new IllegalArgumentException("设备/系统类证书必须指定目标业务系统（systemId）：证书须归属到公司下的具体系统");
+        }
+        if (!"PERSON".equals(subjectType)) {
+            caSystemService.requireIssuable(system);
+        }
+        return system;
+    }
+
+    /**
+     * 证书用途以模板为准（模板是 profile 的唯一定义处），并校验目标系统已放开该用途。
+     * 存量模板未标注用途时按证书类型回退：CLIENT→人员签名，SERVER→设备通信。
+     *
+     * <p>人员签名证书不受系统用途白名单约束：人不是系统的附属物，系统只是台账归属；
+     * 设备/系统类证书才按系统的「允许用途」收口。</p>
+     */
+    private String resolveUsage(CertTemplate tpl, CaSystem system, String subjectType) {
+        String usage = tpl.getCertUsage();
+        if (usage == null || usage.isBlank()) {
+            usage = "CLIENT".equalsIgnoreCase(tpl.getCertType())
+                    ? com.csssl.enums.CertUsageEnum.PERSON_SIGN.getCode()
+                    : com.csssl.enums.CertUsageEnum.DEVICE_COMM.getCode();
+        }
+        if ("PERSON".equals(subjectType)) {
+            return com.csssl.enums.CertUsageEnum.fromCode(usage).getCode();
+        }
+        return caSystemService.checkUsage(system, usage);
     }
 
     private String text(JsonNode node, String field) {

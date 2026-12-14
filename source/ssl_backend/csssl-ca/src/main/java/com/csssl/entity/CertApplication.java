@@ -59,6 +59,27 @@ public class CertApplication extends AuditColumns {
     private Long templateId;
 
     /**
+     * 目标业务系统ID（ssl_ca_system.id）；签发后证书与系统绑定
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long systemId;
+
+    /**
+     * 证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS（随模板快照固化）
+     */
+    private String certUsage;
+
+    /**
+     * 申请主体类型（对齐 EJBCA End Entity 类型）：PERSON-人员签名 DEVICE-设备/端点 SYSTEM-系统服务端
+     */
+    private String subjectType;
+
+    /**
+     * 申请主体标识：PERSON-工号 DEVICE-主机名/设备序列号 SYSTEM-系统编码
+     */
+    private String subjectRef;
+
+    /**
      * 批准时固化的模板策略JSON（算法/有效期/KeyUsage/EKU/策略OID），签发按快照执行
      */
     private String templateSnapshot;

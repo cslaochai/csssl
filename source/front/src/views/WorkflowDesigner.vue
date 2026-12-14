@@ -71,6 +71,9 @@
             :default-edge-options="{ type: 'smoothstep' }"
             :connect-on-click="false"
             :delete-key-code="null"
+            :nodes-draggable="canEdit"
+            :nodes-connectable="canEdit"
+            :edges-updatable="canEdit"
             :min-zoom="0.2"
             :max-zoom="2"
             fit-view-on-init
@@ -87,7 +90,7 @@
         </div>
 
         <div v-if="!nodes.length" class="canvas-empty">
-          从左侧拖入节点开始设计流程
+          {{ canEdit ? '从左侧拖入节点开始设计流程' : '该流程尚未编排节点' }}
         </div>
       </div>
 
@@ -97,25 +100,25 @@
           <div class="panel-title">节点属性（{{ selectedNode.data.label }}）</div>
           <div class="form-row">
             <label>节点名称</label>
-            <el-input v-model="selectedNode.data.label" size="small" />
+            <el-input v-model="selectedNode.data.label" size="small" :disabled="!canEdit" />
           </div>
           <div v-if="selectedNode.data.nodeType === 1" class="form-row">
             <label>办理人方式</label>
-            <el-radio-group v-model="assigneeType" size="small" @change="onAssigneeTypeChange">
+            <el-radio-group v-model="assigneeType" size="small" :disabled="!canEdit" @change="onAssigneeTypeChange">
               <el-radio-button value="role">按角色</el-radio-button>
               <el-radio-button value="user">固定人员</el-radio-button>
             </el-radio-group>
           </div>
           <div v-if="selectedNode.data.nodeType === 1 && assigneeType === 'role'" class="form-row">
             <label>办理角色</label>
-            <el-select v-model="assigneeValues" multiple size="small" style="width:100%" placeholder="选择角色">
+            <el-select v-model="assigneeValues" multiple size="small" style="width:100%" placeholder="选择角色" :disabled="!canEdit">
               <el-option v-for="r in rolePalette" :key="r.code" :label="r.name" :value="r.code" />
             </el-select>
             <div class="form-hint">角色下所有启用用户都可办理，人员变动自动生效</div>
           </div>
           <div v-if="selectedNode.data.nodeType === 1 && assigneeType === 'user'" class="form-row">
             <label>固定人员</label>
-            <el-select v-model="assigneeValues" multiple filterable size="small" style="width:100%" placeholder="搜索并选择具体人员">
+            <el-select v-model="assigneeValues" multiple filterable size="small" style="width:100%" placeholder="搜索并选择具体人员" :disabled="!canEdit">
               <el-option
                 v-for="u in assignableUsers"
                 :key="u.username"
@@ -127,23 +130,28 @@
           </div>
           <div class="form-row">
             <label>签核方式</label>
-            <el-select v-model="selectedNode.data.ratio" size="small" style="width:100%">
+            <el-select v-model="selectedNode.data.ratio" size="small" style="width:100%" :disabled="!canEdit">
               <el-option label="或签（任一通过）" value="0.000" />
               <el-option label="会签（全部通过）" value="100.000" />
               <el-option label="票签 60%（3-of-5）" value="60.000" />
               <el-option label="票签 80%" value="80.000" />
             </el-select>
           </div>
-          <el-button size="small" type="danger" text @click="deleteSelectedNode">删除此节点</el-button>
+          <el-button v-if="canEdit" size="small" type="danger" text @click="deleteSelectedNode">删除此节点</el-button>
         </template>
         <template v-else>
           <div class="panel-title">操作提示</div>
-          <ul class="tips">
+          <ul v-if="canEdit" class="tips">
             <li>左侧节点拖到画布即可创建</li>
             <li>直接拖动节点可调整位置</li>
             <li>从节点右侧圆点拖到下一节点左侧圆点建立流转</li>
             <li>点击节点在右侧改名称/权限/签核方式</li>
             <li>点击连线可改名称或删除</li>
+          </ul>
+          <ul v-else class="tips">
+            <li>当前为只读巡检，可查看节点、角色与流转配置</li>
+            <li>点击节点查看办理人、签核方式</li>
+            <li>编排与发布需由安全管理员操作</li>
           </ul>
         </template>
       </div>
@@ -153,19 +161,19 @@
     <el-dialog v-model="edgeDialogVisible" title="流转属性" width="420px" append-to-body>
       <div class="form-row">
         <label>流转名称</label>
-        <el-input v-model="editingEdge.label" size="small" />
+        <el-input v-model="editingEdge.label" size="small" :disabled="!canEdit" />
       </div>
       <div class="form-row">
         <label>流转类型</label>
-        <el-radio-group v-model="editingEdge.skipType" size="small">
+        <el-radio-group v-model="editingEdge.skipType" size="small" :disabled="!canEdit">
           <el-radio-button value="PASS">通过</el-radio-button>
           <el-radio-button value="REJECT">驳回</el-radio-button>
         </el-radio-group>
       </div>
       <template #footer>
-        <el-button size="small" type="danger" text @click="deleteEditingEdge">删除连线</el-button>
-        <el-button size="small" @click="edgeDialogVisible = false">取消</el-button>
-        <el-button size="small" type="primary" @click="edgeDialogVisible = false">确定</el-button>
+        <el-button v-if="canEdit" size="small" type="danger" text @click="deleteEditingEdge">删除连线</el-button>
+        <el-button v-if="canEdit" size="small" @click="edgeDialogVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="edgeDialogVisible = false">{{ canEdit ? '确定' : '关闭' }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -323,6 +331,7 @@ function onPaneClick() {
 }
 
 function onConnect(params) {
+  if (!canEdit.value) return
   const { source, target } = params
   if (source === target) {
     ElMessage.warning('不能连到自身')
@@ -349,11 +358,13 @@ function onEdgeClick({ edge }) {
 }
 
 function deleteEditingEdge() {
+  if (!canEdit.value) return
   edges.value = edges.value.filter(e => e.id !== editingEdge.value.id)
   edgeDialogVisible.value = false
 }
 
 function deleteSelectedNode() {
+  if (!canEdit.value) return
   if (!selectedNode.value) return
   const id = selectedNode.value.id
   nodes.value = nodes.value.filter(n => n.id !== id)

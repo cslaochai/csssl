@@ -11,8 +11,6 @@ csssl:
   # 私钥加密（SM4）主密钥：生产必须注入（不填则首启随机生成落盘 store-dir/master.key，compose 已挂载 data 目录，重启不丢）
   key-vault:
     master-key: ${SSL_MASTER_KEY:}
-  # 私钥下载开关：生产默认关闭，需要时在 .env 显式打开
-  allow-private-key-download: ${SSL_ALLOW_KEY_DOWNLOAD:false}
   # 申请单状态变更推送 HIS：132 部署时 HIS 后端映射到宿主 8009（容器内 8080）
   his-push:
     enabled: ${SSL_HIS_PUSH_ENABLED:true}

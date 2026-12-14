@@ -3,6 +3,8 @@ package com.csssl.vo;
 import com.csssl.entity.CaCompany;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -99,8 +101,24 @@ public class CompanyDetailVO {
      */
     @Data
     public static class SystemBindingVO {
+        /** 系统ID */
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long systemId;
         /** 系统名称（= 证书主体 O） */
         private String systemName;
+        /** 系统编码 */
+        private String systemCode;
+        /** 类型：HIS/INSURANCE/PREPOSITORY/SETTLEMENT/DEVICE/OTHER */
+        private String systemType;
+        /** 允许的证书用途（逗号分隔） */
+        private String allowedUsages;
+        /** 部署方式/位置 */
+        private String deployMode;
+        private String deployLocation;
+        /** 对接方 */
+        private String counterparty;
+        /** 名下单张有效证书数（未吊销、未过期） */
+        private Long certCount;
         /** 接入 App ID（未登记凭证时为空） */
         private String appId;
         /** 凭证状态：1-启用 0-停用；无凭证时为 null */

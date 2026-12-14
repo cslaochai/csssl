@@ -119,16 +119,31 @@ public class CrlService {
     }
 
     /**
-     * 应纳入指定公司域 CRL 的证书：该公司的已吊销（REVOKED）+ 挂起（FROZEN，reason=certificateHold）；
-     * 排除 ROOT/SUB_CA（由上一级CA管理）。公司域间互不信任，CRL 只列本域签发证书。
+     * 应纳入 CRL 的证书：**按签发 CA 归属**——该 SUB_CA 签出（issuer_cn 相同）的已吊销（REVOKED）+ 挂起（FROZEN）；
+     * 排除 ROOT/SUB_CA（由上一级CA管理）。
+     * 二级CA 与业务系统解耦后，一张 SUB_CA 签出的证书可能分布在多个业务系统，按系统过滤会漏吊销项，
+     * 所以这里以签发者主体为唯一口径（这也是 PKI 的规范做法：CRL 属于 CA，不属于业务应用）。
      */
     public List<CaCert> revokedList(String companyUscc, String systemName) {
-        return certMapper.selectList(new LambdaQueryWrapper<CaCert>()
+        String domain = caService.subCaHostSystem(companyUscc, systemName);
+        String issuerCn;
+        try {
+            issuerCn = caService.signingSubCa(companyUscc, domain).getSubjectCn();
+        } catch (Exception e) {
+            issuerCn = null;
+        }
+        LambdaQueryWrapper<CaCert> qw = new LambdaQueryWrapper<CaCert>()
                 .eq(CaCert::getCompanyUscc, companyUscc)
-                .eq(CaCert::getSystemName, systemName)
                 .in(CaCert::getStatus, "REVOKED", "FROZEN")
-                .notIn(CaCert::getCertType, CaService.TYPE_ROOT, CaService.TYPE_SUB_CA)
-                .orderByDesc(CaCert::getRevokedAt));
+                .notIn(CaCert::getCertType, CaService.TYPE_ROOT, CaService.TYPE_SUB_CA);
+        if (issuerCn != null && !issuerCn.isBlank()) {
+            qw.eq(CaCert::getIssuerCn, issuerCn);
+        } else {
+            // CA 尚未建立时退回系统维度，保证管理页仍能列出历史吊销记录
+            qw.eq(CaCert::getSystemName, domain);
+        }
+        qw.orderByDesc(CaCert::getRevokedAt);
+        return certMapper.selectList(qw);
     }
 
     /**
@@ -160,11 +175,13 @@ public class CrlService {
      * 判重发布入口（公司+系统版）：以该系统 SUB_CA（signingCert(companyUscc, systemName)）签名，落到该系统 CRL 域
      */
     public synchronized CrlInfo publishIfNeeded(String companyUscc, String systemName) {
-        List<CaCert> revoked = revokedList(companyUscc, systemName);
+        // CRL 域跟随签发 CA：业务系统没自己的 SUB_CA 时归一到该 CA 的宿主系统，避免同一 CA 发出多份 CRL
+        String domain = caService.subCaHostSystem(companyUscc, systemName);
+        List<CaCert> revoked = revokedList(companyUscc, domain);
         String fingerprint = fingerprintOf(revoked);
         // 编程式事务：@Scheduled 与类内自调用不走注解代理，SELECT ... FOR UPDATE 的行锁必须显式事务包住
         // "读指纹→重签→回写"全程，否则语句结束即释放行锁、判重失效
-        return transactionTemplate.execute(status -> doPublish(companyUscc, systemName, revoked, fingerprint));
+        return transactionTemplate.execute(status -> doPublish(companyUscc, domain, revoked, fingerprint));
     }
 
     /**
@@ -174,12 +191,14 @@ public class CrlService {
      * 从未发布过 / 文件缺失时返回空 PEM，由调用方决定提示「请先下载或等待定时发布」。
      */
     public CrlInfo currentInfo(String companyUscc, String systemName, int entries) {
-        String issuerCn = CertUtil.subjectCn(caService.signingCert(companyUscc, systemName));
-        CrlState state = crlStateMapper.selectByCompanyAndSystem(companyUscc, systemName);
+        // 与发布口径一致：CRL 现状按签发 CA 的宿主系统取
+        String domain = caService.subCaHostSystem(companyUscc, systemName);
+        String issuerCn = CertUtil.subjectCn(caService.signingCert(companyUscc, domain));
+        CrlState state = crlStateMapper.selectByCompanyAndSystem(companyUscc, domain);
         if (state == null || state.getCrlNumber() == null || state.getCrlNumber() <= 0) {
             return new CrlInfo("", null, null, 0, issuerCn, 0L, null);
         }
-        Path f = currentPemFile(companyUscc, systemName);
+        Path f = currentPemFile(companyUscc, domain);
         if (!Files.exists(f)) {
             return new CrlInfo("", state.getThisUpdate(), state.getNextUpdate(), entries,
                     issuerCn, state.getCrlNumber(), null);
@@ -212,7 +231,12 @@ public class CrlService {
                     continue;
                 }
             }
+            // 多系统共用一张 SUB_CA 时只发布一份 CRL：按 CA 宿主系统去重
+            LinkedHashSet<String> domains = new LinkedHashSet<>();
             for (String systemName : systems) {
+                domains.add(caService.subCaHostSystem(companyUscc, systemName));
+            }
+            for (String systemName : domains) {
                 try {
                     CrlInfo info = publishIfNeeded(companyUscc, systemName);
                     log.info("[CRL][{}][{}] 定时发布检查完成：条目数={}, CRLNumber={}, nextUpdate={}",
@@ -247,25 +271,26 @@ public class CrlService {
      * 生成该系统域增量 CRL：自该域最近全量发布以来新增的吊销/挂起条目；无全量基础时返回空增量
      */
     public synchronized DeltaCrlInfo buildDeltaCrl(String companyUscc, String systemName) {
-        CrlState state = crlStateMapper.selectByCompanyAndSystem(companyUscc, systemName);
+        String domain = caService.subCaHostSystem(companyUscc, systemName);
+        CrlState state = crlStateMapper.selectByCompanyAndSystem(companyUscc, domain);
         long baseNumber = state == null || state.getCrlNumber() == null ? 0L : state.getCrlNumber();
         if (state == null || baseNumber == 0 || state.getThisUpdate() == null) {
-            log.info("[CRL][{}][{}] 增量生成跳过：尚无全量 CRL 基础（先生成全量）", companyUscc, systemName);
+            log.info("[CRL][{}][{}] 增量生成跳过：尚无全量 CRL 基础（先生成全量）", companyUscc, domain);
             return new DeltaCrlInfo("", null, null, 0, 0, 0);
         }
         LocalDateTime base = state.getThisUpdate();
-        List<CaCert> added = revokedList(companyUscc, systemName).stream()
+        List<CaCert> added = revokedList(companyUscc, domain).stream()
                 .filter(c -> c.getRevokedAt() != null && c.getRevokedAt().isAfter(base))
                 .toList();
         // 增量编号瞬态：基础全量编号+1；不写回状态行（全量编号只由 publishIfNeeded 推进）
         long number = baseNumber + 1;
-        X509Certificate caCert = caService.signingCert(companyUscc, systemName);
-        PrivateKey caKey = caService.signingKey(companyUscc, systemName);
+        X509Certificate caCert = caService.signingCert(companyUscc, domain);
+        PrivateKey caKey = caService.signingKey(companyUscc, domain);
         X509CRL crl = CertUtil.buildDeltaCrl(caCert, caKey, toEntries(added), number,
                 baseNumber, DELTA_CRL_NEXT_UPDATE_DAYS);
         DeltaCrlInfo info = new DeltaCrlInfo(PemUtil.crlToPem(crl), toLocal(crl.getThisUpdate()),
                 toLocal(crl.getNextUpdate()), added.size(), number, baseNumber);
-        log.info("[CRL][{}][{}] 增量生成完成，新增条目数={}, CRLNumber={}, 基础全量={}", companyUscc, systemName, added.size(), number, baseNumber);
+        log.info("[CRL][{}][{}] 增量生成完成，新增条目数={}, CRLNumber={}, 基础全量={}", companyUscc, domain, added.size(), number, baseNumber);
         return info;
     }
 

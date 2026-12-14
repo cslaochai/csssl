@@ -39,6 +39,15 @@
               <el-option label="客户端（人员签名）" value="CLIENT"/>
             </el-select>
           </el-form-item>
+          <el-form-item label="证书用途">
+            <el-select v-model="query.certUsage" clearable placeholder="全部" style="width: 140px"
+                       @change="handleSearch">
+              <el-option label="人员签名" value="PERSON_SIGN"/>
+              <el-option label="设备通信" value="DEVICE_COMM"/>
+              <el-option label="服务端TLS" value="SERVER_TLS"/>
+              <el-option label="其他" value="OTHER"/>
+            </el-select>
+          </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="query.status" clearable placeholder="全部" style="width: 110px"
                        @change="onStatusChange">
@@ -85,6 +94,12 @@
               <span v-if="row.san" class="san-inline">SAN {{ row.san }}</span>
               <span v-else>{{ row.description || '—' }}</span>
             </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="归属系统" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">
+            <div>{{ row.systemName || '—' }}</div>
+            <div v-if="row.certUsage" class="cell-sub">{{ usageText(row.certUsage) }}</div>
           </template>
         </el-table-column>
         <el-table-column label="类型" width="90">
@@ -217,26 +232,6 @@
       </template>
     </el-dialog>
 
-    <!-- 导出 PKCS#12 -->
-    <el-dialog v-model="p12Visible" :close-on-click-modal="false" title="导出 PKCS#12（软件证书，PBE 口令加密）"
-               width="460px">
-      <p style="margin-bottom: 12px">
-        导出 <b>{{ p12Target?.subjectCn }}</b> 的证书链（叶子+二级CA+根）与私钥为 .p12 文件，
-        安装到浏览器/业务系统/中间件时输入此口令。私钥由 CA 侧持有方可导出。
-      </p>
-      <el-form label-width="90px">
-        <el-form-item label="口令" required>
-          <el-input v-model="p12Password" placeholder="至少4位，请妥善保管" show-password type="password"/>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="p12Visible = false">取消</el-button>
-          <el-button :loading="submitting" type="primary" @click="onExportP12">导出</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
     <!-- 吊销（发起操作单，待他人审批后执行） -->
     <el-dialog v-model="revokeVisible" :close-on-click-modal="false" title="发起吊销操作单" width="460px">
       <p style="margin-bottom: 12px">
@@ -308,6 +303,8 @@
               detail?.certSource === 'IMPORTED' ? '外部导入（对端证书，仅作信任锚）' : '本院签发'
             }}
           </el-descriptions-item>
+          <el-descriptions-item label="归属系统">{{ detail?.systemName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="证书用途">{{ detail?.certUsage ? usageText(detail.certUsage) : '—' }}</el-descriptions-item>
           <el-descriptions-item label="颁发CA">{{ detail?.issuerCn }}</el-descriptions-item>
           <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
           <el-descriptions-item v-if="showEmployeeNo" label="员工编号">
@@ -354,8 +351,6 @@ import {
   downloadCertPem,
   downloadCertZip,
   downloadEvidenceZip,
-  downloadKeyPem,
-  exportCertP12,
   getCert,
   listCompaniesCached,
   listFlowCandidates,
@@ -371,7 +366,6 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 const role = localStorage.getItem('role') || ''
 const permLoaded = permReady()
 const canDownloadCert = permLoaded ? hasPerm('cert:download') : role === 'OPERATOR'
-const canDownloadKey = permLoaded ? hasPerm('cert:key:download') : role === 'KEY_ADMIN'
 
 // 本页是台账不是发证入口：直发已删除，发证只剩 RA 证书申请与二级CA重建申请
 const companyOptions = ref([])
@@ -386,6 +380,7 @@ const query = reactive({
   pageSize: DEFAULT_PAGE_SIZE,
   companyUscc: '',
   certType: '',
+  certUsage: '',
   status: '',
   expiringDays: null,
   keyword: ''
@@ -409,9 +404,6 @@ const unsuspendTarget = ref(null)
 // 操作单提交时的审批人（流程首个审批节点候选，单选）
 const opAssignee = ref(null)
 const opAssigneeOptions = ref([])
-const p12Visible = ref(false)
-const p12Target = ref(null)
-const p12Password = ref('')
 const submitting = ref(false)
 const detailVisible = ref(false)
 const detail = ref(null)
@@ -422,10 +414,15 @@ const showSan = computed(() => detail.value?.certType !== 'CLIENT'
     && (!!detail.value?.san || detail.value?.certType === 'SERVER'))
 
 // 空态分两种：筛过条件是「没有匹配」，什么都没筛是「还没有证书」
-const hasFilter = computed(() => !!(query.companyUscc || query.keyword || query.status || query.certType || query.expiringDays))
+const hasFilter = computed(() => !!(query.companyUscc || query.keyword || query.status || query.certType
+    || query.certUsage || query.expiringDays))
 const emptyText = computed(() => hasFilter.value
     ? '暂无匹配的证书，换个类型或清空筛选试试'
     : '还没有证书记录。人员签名证书（客户端）与系统/前置机通信证书（服务端）在 RA 申请审批通过后签发，签出后就会出现在这里')
+
+function usageText(u) {
+  return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || u || ''
+}
 
 function typeText(t) {
   return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA', ROOT: '根CA'}[t] || t
@@ -540,6 +537,7 @@ async function load() {
       pageSize: query.pageSize,
       companyUscc: query.companyUscc || undefined,
       certType: query.certType || undefined,
+      certUsage: query.certUsage || undefined,
       status: query.expiringDays ? undefined : (query.status || undefined),
       expiringDays: query.expiringDays || undefined,
       keyword: query.keyword || undefined
@@ -571,6 +569,7 @@ function defaultCompanyUscc() {
 function handleReset() {
   query.companyUscc = defaultCompanyUscc()
   query.certType = ''
+  query.certUsage = ''
   query.status = ''
   query.expiringDays = null
   query.keyword = ''
@@ -605,13 +604,6 @@ function certActions(row) {
   if (canDownloadCert && isLeaf && usable) acts.push({label: '导出ZIP', run: () => onDownloadZip(row)})
   // 举证材料包：面向司法鉴定 / 第三方留档，本院签发的证书任何状态都可导出（历史验签同样需要）
   if (canDownloadCert) acts.push({label: '导出举证包', run: () => onDownloadEvidence(row)})
-  // 私钥类动作只对 CA 侧落了私钥的证书开放（RA 签发的私钥由申请人自持，CA 无钥可下载）
-  if (canDownloadKey && row.keyHeld && row.status !== 'REVOKED') {
-    acts.push({label: '下载私钥', run: () => onDownloadKey(row)})
-  }
-  if (canDownloadKey && row.keyHeld && isLeaf && usable) {
-    acts.push({label: '导出P12', run: () => openExportP12(row)})
-  }
   // 生命周期动作只针对终端证书：根/二级CA 走「根CA管理」的封存与重建
   if (!isLeaf) return acts
   if (hasPerm('cert:suspend') && usable) {
@@ -761,35 +753,6 @@ async function onRenewConfirm() {
   }
 }
 
-function openExportP12(row) {
-  p12Target.value = row
-  p12Password.value = ''
-  p12Visible.value = true
-}
-
-async function onExportP12() {
-  if (!p12Password.value || p12Password.value.length < 4) {
-    ElMessage.warning('口令不能少于4位')
-    return
-  }
-  submitting.value = true
-  try {
-    const blob = await exportCertP12(p12Target.value.id, p12Password.value)
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `cert-${p12Target.value.id}.p12`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    ElMessage.success('PKCS#12 已导出，口令请妥善保管')
-    p12Visible.value = false
-  } finally {
-    submitting.value = false
-  }
-}
-
 async function onRevokeConfirm() {
   if (!requireOpAssignee()) return
   submitting.value = true
@@ -833,16 +796,6 @@ async function onDownloadEvidence(row) {
     ElMessage.success('CA 举证材料包已导出（未加密，不含私钥）')
   } catch (e) {
     // 错误由拦截器提示
-  }
-}
-
-async function onDownloadKey(row) {
-  try {
-    const pem = await downloadKeyPem(row.id)
-    downloadText(pem, `${row.subjectCn}-key.pem`)
-    ElMessage.success('私钥已下载，请妥善保管')
-  } catch (e) {
-    // 开关关闭/无私钥等错误由拦截器提示
   }
 }
 

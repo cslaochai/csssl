@@ -43,6 +43,9 @@
         <el-table-column label="类型" width="100">
           <template #default="{ row }">{{ typeText(row.certType) }}</template>
         </el-table-column>
+        <el-table-column label="用途" width="110">
+          <template #default="{ row }">{{ usageText(row.certUsage) }}</template>
+        </el-table-column>
         <el-table-column label="算法" prop="algorithm" width="90"/>
         <el-table-column label="有效期(天)" prop="validityDays" width="110"/>
         <el-table-column label="密钥用途（KeyUsage）" min-width="180" prop="keyUsage" show-overflow-tooltip/>
@@ -113,6 +116,16 @@
             <el-radio-button value="SUB_CA">二级CA</el-radio-button>
           </el-radio-group>
         </el-form-item>
+        <el-form-item label="证书用途">
+          <el-select v-model="form.certUsage" clearable :disabled="form.certType === 'SUB_CA'"
+                     placeholder="二级CA留空" style="width: 100%">
+            <el-option label="人员签名（PERSON_SIGN）" value="PERSON_SIGN"/>
+            <el-option label="设备通信（DEVICE_COMM）" value="DEVICE_COMM"/>
+            <el-option label="服务端TLS（SERVER_TLS）" value="SERVER_TLS"/>
+            <el-option label="其他（OTHER）" value="OTHER"/>
+          </el-select>
+          <div class="cell-sub">用途决定证书进哪类台账、可被哪个业务系统使用；人员签名要求 CLIENT 类型。</div>
+        </el-form-item>
         <el-form-item label="算法" required>
           <el-radio-group v-model="form.algorithm">
             <el-radio-button value="SM2">SM2 国密</el-radio-button>
@@ -127,15 +140,19 @@
             <el-option label="数字签名（digitalSignature）" value="digitalSignature"/>
             <el-option label="不可否认（nonRepudiation）" value="nonRepudiation"/>
             <el-option label="密钥加密（keyEncipherment）" value="keyEncipherment"/>
+            <el-option label="密钥协商（keyAgreement）" value="keyAgreement"/>
             <el-option label="证书签名-CA（keyCertSign）" value="keyCertSign"/>
             <el-option label="吊销列表签名-CA（cRLSign）" value="cRLSign"/>
           </el-select>
         </el-form-item>
         <el-form-item label="扩展用途（EKU，二级CA留空）">
-          <el-select v-model="form.extKeyUsage" clearable placeholder="扩展密钥用途" style="width: 100%">
+          <el-select v-model="form.extKeyUsage" clearable filterable allow-create default-first-option
+                     placeholder="扩展密钥用途" style="width: 100%">
             <el-option label="服务端认证（serverAuth）" value="serverAuth"/>
             <el-option label="客户端认证（clientAuth）" value="clientAuth"/>
+            <el-option label="文档签名（documentSigning）" value="documentSigning"/>
           </el-select>
+          <div class="cell-sub">人员签名常配 clientAuth,documentSigning；设备/服务端配 serverAuth。多项用逗号分隔。</div>
         </el-form-item>
         <el-form-item label="策略OID">
           <el-input v-model="form.policyOid" placeholder="如 1.2.156.112562.2.2.15（SM2签名证书策略）"/>
@@ -162,6 +179,7 @@
           }}
         </el-descriptions-item>
         <el-descriptions-item label="证书类型">{{ detail ? typeText(detail.certType) : '' }}</el-descriptions-item>
+        <el-descriptions-item label="证书用途">{{ usageText(detail?.certUsage) }}</el-descriptions-item>
         <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
         <el-descriptions-item label="有效期(天)">{{ detail?.validityDays }}</el-descriptions-item>
         <el-descriptions-item label="密钥用途（KeyUsage）">{{ detail?.keyUsage || '-' }}</el-descriptions-item>
@@ -206,13 +224,17 @@ const submitting = ref(false)
 const detailVisible = ref(false)
 const detail = ref(null)
 const form = reactive({
-  id: null, templateCode: '', templateName: '', certType: 'SERVER', algorithm: 'SM2',
+  id: null, templateCode: '', templateName: '', certType: 'SERVER', certUsage: '', algorithm: 'SM2',
   validityDays: 365, keyUsageList: [], extKeyUsage: '', policyOid: '', description: '',
   companyScope: 'GLOBAL', companyUscc: ''
 })
 
 function typeText(t) {
   return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA'}[t] || t
+}
+
+function usageText(u) {
+  return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || '-'
 }
 
 function onRowDetail(row) {
@@ -223,6 +245,7 @@ function onRowDetail(row) {
 function fillForm(row) {
   Object.assign(form, {
     id: row.id, templateCode: row.templateCode, templateName: row.templateName, certType: row.certType,
+    certUsage: row.certUsage || '',
     algorithm: row.algorithm, validityDays: row.validityDays,
     keyUsageList: row.keyUsage ? row.keyUsage.split(',').map(s => s.trim()) : [],
     extKeyUsage: row.extKeyUsage || '', policyOid: row.policyOid || '', description: row.description || '',
@@ -275,6 +298,7 @@ function openCreate() {
     templateCode: '',
     templateName: '',
     certType: 'SERVER',
+    certUsage: '',
     algorithm: 'SM2',
     validityDays: 365,
     keyUsage: '',
@@ -307,6 +331,7 @@ async function onSave() {
     templateCode: form.templateCode,
     templateName: form.templateName,
     certType: form.certType,
+    certUsage: form.certType === 'SUB_CA' ? '' : (form.certUsage || ''),
     algorithm: form.algorithm,
     validityDays: String(form.validityDays),
     keyUsage: form.keyUsageList.join(','),

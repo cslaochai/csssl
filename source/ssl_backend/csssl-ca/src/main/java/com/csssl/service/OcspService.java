@@ -64,9 +64,11 @@ public class OcspService {
                     .eq(CaCert::getSerialHex, serial.toString(16))
                     .eq(CaCert::getCompanyUscc, companyUscc));
 
-            // 响应签名方 = 该证书所属系统的 SUB_CA：优先按证书行 systemName 定位，缺失回落公司首个系统名
+            // 响应签名方 = 实际签发该证书的 SUB_CA（宿主系统）：证书行 systemName 只表示归属业务系统，
+            // 解耦后它未必持有 CA，所以统一交给 CaService 归一到 CA 宿主系统
             String ocspSystem = (row != null && row.getSystemName() != null && !row.getSystemName().isBlank())
                     ? row.getSystemName() : caSystemService.firstSystemName(companyUscc);
+            ocspSystem = caService.subCaHostSystem(companyUscc, ocspSystem);
             X509Certificate signerCert = caService.signingCert(companyUscc, ocspSystem);
             PrivateKey signerKey = caService.signingKey(companyUscc, ocspSystem);
             JcaX509CertificateHolder signerHolder = new JcaX509CertificateHolder(signerCert);

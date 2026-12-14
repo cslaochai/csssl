@@ -33,12 +33,19 @@ CREATE TABLE `ssl_ca_company` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA公司注册表（多根CA域隔离）';
 
 -- ----------------------------
--- ssl_ca_system  公司下的系统（证书域单元，每系统一张专属二级CA）
+-- ssl_ca_system  公司下的业务系统台账（证书归属单元；不再与二级CA一一绑定）
 -- ----------------------------
 CREATE TABLE `ssl_ca_system` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `company_uscc` varchar(32) NOT NULL COMMENT '所属公司（统一社会信用代码）',
   `system_name` varchar(128) NOT NULL COMMENT '系统名称（= 证书主体 O；公司内唯一，禁止路径分隔符）',
+  `system_code` varchar(64) DEFAULT NULL COMMENT '系统编码（公司内唯一，如 HIS/PACS/YB_FRONT）',
+  `system_type` varchar(16) NOT NULL DEFAULT 'OTHER' COMMENT '类型：HIS-院内业务 INSURANCE-医保平台 PREPOSITORY-前置机 SETTLEMENT-结算 DEVICE-设备 OTHER-其他',
+  `allowed_usages` varchar(128) NOT NULL DEFAULT 'PERSON_SIGN,DEVICE_COMM,SERVER_TLS' COMMENT '允许的证书用途（逗号分隔）：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS',
+  `deploy_mode` varchar(16) DEFAULT NULL COMMENT '部署方式：LOCAL-本地 CLOUD-云上',
+  `deploy_location` varchar(128) DEFAULT NULL COMMENT '部署位置（机房/云区域）',
+  `counterparty` varchar(128) DEFAULT NULL COMMENT '对接方（如国家医疗保障信息平台）',
+  `external_issued` tinyint NOT NULL DEFAULT '0' COMMENT '证书是否由外部CA签发：1-外部签发（如医保前置机证书由国家医保统一PKI签发，本平台只登记台账与到期提醒，不得用本域SUB_CA签发） 0-本平台签发',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用',
   `description` varchar(500) DEFAULT NULL COMMENT '说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID',
@@ -49,8 +56,9 @@ CREATE TABLE `ssl_ca_system` (
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_system_company_name` (`company_uscc`,`system_name`),
+  UNIQUE KEY `uk_system_company_code` (`company_uscc`,`system_code`),
   KEY `idx_system_company` (`company_uscc`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的系统（证书域单元，每系统一张专属二级CA）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的业务系统台账（证书归属单元；二级CA按公司域建一张，不随系统自动建）';
 
 -- ----------------------------
 -- ssl_api_client  外部系统 API 客户端（HIS 等；公司绑定+随机凭证）

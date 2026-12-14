@@ -33,6 +33,11 @@ public class TemplateCreateDTO {
     private String certType;
 
     /**
+     * 证书用途（PERSON_SIGN/DEVICE_COMM/SERVER_TLS/OTHER；SUB_CA 模板留空）
+     */
+    private String certUsage;
+
+    /**
      * 算法（缺省 SM2）
      */
     private String algorithm;

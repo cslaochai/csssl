@@ -38,7 +38,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
-import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
@@ -151,10 +150,17 @@ public class CertService {
      * 分页查询证书列表（companyScope 非空=仅该公司；null=跨公司全量），出参带中文展示字段与 keyHeld
      */
     public Page<CertVO> page(long pageNo, long pageSize, String certType, String status, String keyword,
-                             String companyScope, Integer expiringDays, Boolean leafOnly) {
+                             String companyScope, Integer expiringDays, Boolean leafOnly,
+                             Long systemId, String certUsage) {
         LambdaQueryWrapper<CaCert> qw = new LambdaQueryWrapper<>();
         if (companyScope != null && !companyScope.isBlank()) {
             qw.eq(CaCert::getCompanyUscc, companyScope);
+        }
+        if (systemId != null) {
+            qw.eq(CaCert::getSystemId, systemId);
+        }
+        if (certUsage != null && !certUsage.isBlank()) {
+            qw.eq(CaCert::getCertUsage, certUsage.trim().toUpperCase());
         }
         if (leafOnly != null && leafOnly) {
             // 只要叶子证书（终端证书视角）
@@ -254,7 +260,8 @@ public class CertService {
      * policy 非空时按批准快照执行，保证审核内容与签出内容一致；
      * 在线生成密钥对的直签与 CSR 直签端点已连同 cert:issue 权限点一并删除。</p>
      */
-    public CertVO issueWithPublicKey(String companyUscc, String systemName, PublicKeyIssueDTO req, IssuePolicy policy,
+    public CertVO issueWithPublicKey(String companyUscc, String systemName, Long systemId, String certUsage,
+                                     PublicKeyIssueDTO req, IssuePolicy policy,
                                      LoginUser actor, String ip) {
         String dn = req.getSubjectDn() == null ? "" : req.getSubjectDn().trim();
         if (dn.isEmpty()) {
@@ -278,6 +285,22 @@ public class CertService {
         String keyUsage = policy != null ? policy.keyUsage() : (tpl != null ? tpl.getKeyUsage() : null);
         String extKeyUsage = policy != null ? policy.extKeyUsage() : (tpl != null ? tpl.getExtKeyUsage() : null);
         String policyOid = policy != null ? policy.policyOid() : (tpl != null ? tpl.getPolicyOid() : null);
+        // 用途：批准快照优先，其次模板，最后调用方显式传入；用途与证书类型必须自洽
+        String usage = policy != null && policy.certUsage() != null ? policy.certUsage()
+                : (tpl != null && tpl.getCertUsage() != null ? tpl.getCertUsage() : certUsage);
+        if (usage != null && !usage.isBlank()) {
+            usage = usage.trim().toUpperCase();
+            com.csssl.enums.CertUsageEnum u = com.csssl.enums.CertUsageEnum.fromCode(usage);
+            if (u == null) {
+                throw new IllegalArgumentException("未知的证书用途：" + usage);
+            }
+            if (u.getDefaultCertType() != null && !u.getDefaultCertType().equals(type)) {
+                throw new IllegalArgumentException("证书用途 " + u.getLabel() + " 要求证书类型为 "
+                        + u.getDefaultCertType() + "（当前 " + type + "），请检查模板配置");
+            }
+        } else {
+            usage = null;
+        }
 
         X509Certificate caCert = caService.signingCert(companyUscc, systemName);
         PrivateKey caKey = caService.signingKey(companyUscc, systemName);
@@ -296,7 +319,7 @@ public class CertService {
         String algorithm = "EC".equals(cert.getPublicKey().getAlgorithm())
                 ? CertUtil.ALG_SM2 : CertUtil.ALG_RSA2048;
 
-        CaCert row = buildRow(companyUscc, systemName, serial, cn, type, algorithm, caCert, cert, req.getSan(),
+        CaCert row = buildRow(companyUscc, systemName, systemId, usage, serial, cn, type, algorithm, caCert, cert, req.getSan(),
                 req.getDescription(), policy != null ? req.getTemplateId() : (tpl == null ? null : tpl.getId()));
         certMapper.insert(row);
         auditService.record(actor, "CERT_PUBKEY_ISSUE", String.valueOf(row.getId()),
@@ -407,8 +430,9 @@ public class CertService {
         persistFiles(domain, serial, oldKeyPem, PemUtil.certToPem(cert));
         String algorithm = "EC".equals(cert.getPublicKey().getAlgorithm())
                 ? CertUtil.ALG_SM2 : CertUtil.ALG_RSA2048;
-        CaCert row = buildRow(domain, system, serial, old.getSubjectCn(), old.getCertType(), algorithm,
-                caCert, cert, old.getSan(), old.getDescription(), tpl == null ? null : tpl.getId());
+        CaCert row = buildRow(domain, system, old.getSystemId(), old.getCertUsage(), serial, old.getSubjectCn(),
+                old.getCertType(), algorithm, caCert, cert, old.getSan(), old.getDescription(),
+                tpl == null ? null : tpl.getId());
         certMapper.insert(row);
         auditService.record(actor, "CERT_RENEW", String.valueOf(row.getId()),
                 "更新证书：" + old.getSubjectCn() + "（原证书 id=" + id + " 已吊销 SUPERSEDED，新证 " + days + " 天）" + companySuffix(domain), ip, domain);
@@ -459,8 +483,9 @@ public class CertService {
         markRevoked(old, "SUPERSEDED");
         String serial = cert.getSerialNumber().toString(16);
         persistFiles(domain, serial, PemUtil.keyToPem(kp.getPrivate()), PemUtil.certToPem(cert));
-        CaCert row = buildRow(domain, system, serial, old.getSubjectCn(), old.getCertType(), algorithm,
-                caCert, cert, old.getSan(), old.getDescription(), tpl == null ? null : tpl.getId());
+        CaCert row = buildRow(domain, system, old.getSystemId(), old.getCertUsage(), serial, old.getSubjectCn(),
+                old.getCertType(), algorithm, caCert, cert, old.getSan(), old.getDescription(),
+                tpl == null ? null : tpl.getId());
         certMapper.insert(row);
         auditService.record(actor, "CERT_REKEY", String.valueOf(row.getId()),
                 "密钥更新：" + old.getSubjectCn() + "（原证书 id=" + id + " 已吊销，新密钥对 " + algorithm + "）" + companySuffix(domain), ip, domain);
@@ -754,95 +779,29 @@ public class CertService {
     }
 
     /**
-     * 私钥 PEM（受 allow-private-key-download 开关控制，从证书归属公司的加密保险库解密读取）
-     */
-    public String keyPem(Long id) {
-        if (!props.isAllowPrivateKeyDownload()) {
-            throw new IllegalArgumentException("私钥下载已关闭（csssl.allow-private-key-download=false）");
-        }
-        CaCert row = findById(id);
-        if (CaService.TYPE_ROOT.equals(row.getCertType())) {
-            throw new IllegalArgumentException("根CA私钥为系统核心密钥，不提供在线下载，请直接操作服务器文件");
-        }
-        String companyUscc = companyOf(row);
-        if (!caService.issuedKeyExists(companyUscc, row.getSerialHex())) {
-            throw new IllegalArgumentException("该证书无落盘私钥（CSR签发场景私钥由申请方自持）");
-        }
-        String keyPem = caService.loadIssuedKey(companyUscc, row.getSerialHex());
-        if (keyPem == null) {
-            throw new IllegalArgumentException("该证书私钥不可用（已封存或缺失）");
-        }
-        return keyPem;
-    }
-
-    /**
      * 匹配叶子证书的签发 SUB_CA：优先按证书行自带的 systemName 定位到具体系统的 SUB_CA；
      * systemName 为空（存量/兼容）时按 issuerCn 同公司域精确匹配，找不到退回该公司首个系统的当前 SUB_CA。
      */
     private CaCert matchingSubCa(CaCert leaf) {
         String companyUscc = companyOf(leaf);
+        // 1) 按签发者 CN 精确匹配（最可靠：业务系统与二级CA 解耦后，系统名不再等于 CA 宿主名）
+        if (leaf.getIssuerCn() != null && !leaf.getIssuerCn().isBlank()) {
+            List<CaCert> subs = certMapper.selectList(new LambdaQueryWrapper<CaCert>()
+                    .eq(CaCert::getCertType, "SUB_CA")
+                    .eq(CaCert::getCompanyUscc, companyUscc)
+                    .eq(CaCert::getSubjectCn, leaf.getIssuerCn())
+                    .orderByDesc(CaCert::getCreatedAt));
+            if (!subs.isEmpty()) {
+                return subs.get(0);
+            }
+        }
+        // 2) 退回证书行自带的系统维度（历史）：该系统持有 SUB_CA 时命中
         String systemName = leaf.getSystemName();
         if (systemName != null && !systemName.isBlank()) {
             return caService.currentSubCa(companyUscc, systemName);
         }
-        if (leaf.getIssuerCn() == null || leaf.getIssuerCn().isBlank()) {
-            return caService.currentSubCa(companyUscc, caSystemService.firstSystemName(companyUscc));
-        }
-        List<CaCert> subs = certMapper.selectList(new LambdaQueryWrapper<CaCert>()
-                .eq(CaCert::getCertType, "SUB_CA")
-                .eq(CaCert::getCompanyUscc, companyUscc)
-                .eq(CaCert::getSubjectCn, leaf.getIssuerCn())
-                .orderByDesc(CaCert::getCreatedAt));
-        if (!subs.isEmpty()) {
-            return subs.get(0);
-        }
+        // 3) 最后按公司首个系统兜底
         return caService.currentSubCa(companyUscc, caSystemService.firstSystemName(companyUscc));
-    }
-
-    /**
-     * PKCS#12 软件证书导出（§5.3.3 介质导出）：证书链（叶子+签发SUB_CA+根）与私钥打包，
-     * 口令加密保护（PBE）。仅限 CA 侧持私钥的终端证书（SERVER/CLIENT）；根/二级CA 为系统核心密钥不导出；
-     * CSR/公钥签发的证书私钥由申请方自持，不在此列。
-     */
-    public byte[] exportP12(Long id, String password) {
-        CaCert row = findById(id);
-        if (CaService.TYPE_ROOT.equals(row.getCertType()) || CaService.TYPE_SUB_CA.equals(row.getCertType())) {
-            throw new IllegalArgumentException("CA证书（根/二级CA）私钥为系统核心密钥，不提供PKCS#12导出");
-        }
-        if (password == null || password.length() < 4) {
-            throw new IllegalArgumentException("导出口令不能少于4位");
-        }
-        String companyUscc = companyOf(row);
-        if (!caService.issuedKeyExists(companyUscc, row.getSerialHex())) {
-            throw new IllegalArgumentException("该证书无落盘私钥（CSR/公钥签发场景私钥由申请方自持，无CA侧密钥可导出）");
-        }
-        String keyPem = caService.loadIssuedKey(companyUscc, row.getSerialHex());
-        if (keyPem == null) {
-            throw new IllegalArgumentException("该证书私钥不可用（已封存或缺失）");
-        }
-        try {
-            PrivateKey key = PemUtil.parsePrivateKey(keyPem);
-            X509Certificate leaf = PemUtil.parseCert(row.getCertPem());
-            List<X509Certificate> chain = new ArrayList<>();
-            chain.add(leaf);
-            CaCert sub = matchingSubCa(row);
-            if (sub != null) {
-                chain.add(PemUtil.parseCert(sub.getCertPem()));
-            }
-            chain.add(caService.loadRootCert(companyUscc));
-            KeyStore ks = KeyStore.getInstance("PKCS12");
-            ks.load(null, null);
-            ks.setKeyEntry(row.getSerialHex(), key, password.toCharArray(),
-                    chain.toArray(new X509Certificate[0]));
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ks.store(out, password.toCharArray());
-            log.info("[导出] 证书 id={}（{}）已导出 PKCS#12，链长度={}", id, row.getSubjectCn(), chain.size());
-            return out.toByteArray();
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalStateException("PKCS#12导出失败: " + e.getMessage(), e);
-        }
     }
 
     /**
@@ -951,12 +910,15 @@ public class CertService {
         return props.getPublicBaseUrl() + "/ca/public/" + companyUscc + "/" + systemName + "/ocsp";
     }
 
-    private CaCert buildRow(String companyUscc, String systemName, String serial, String cn, String type, String algorithm,
+    private CaCert buildRow(String companyUscc, String systemName, Long systemId, String certUsage,
+                            String serial, String cn, String type, String algorithm,
                             X509Certificate caCert, X509Certificate cert, String san,
                             String description, Long templateId) {
         CaCert row = new CaCert();
         row.setCompanyUscc(companyUscc);
         row.setSystemName(systemName);
+        row.setSystemId(systemId);
+        row.setCertUsage(certUsage);
         row.setSerialHex(serial);
         row.setSubjectCn(cn);
         row.setCertType(type);
@@ -993,6 +955,6 @@ public class CertService {
      * 签发按快照执行，杜绝批准后被改动的可变模板影响已批准申请（GM/T 0034 §5.3.4 策略固化）。
      */
     public record IssuePolicy(String certType, String algorithm, Integer validityDays,
-                              String keyUsage, String extKeyUsage, String policyOid) {
+                              String keyUsage, String extKeyUsage, String policyOid, String certUsage) {
     }
 }

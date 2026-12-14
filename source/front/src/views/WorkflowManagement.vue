@@ -47,11 +47,12 @@
       <el-table-column prop="updateTime" label="更新时间" min-width="150">
         <template #default="{ row }">{{ row.updateTime }}</template>
       </el-table-column>
-      <el-table-column v-if="canEdit" label="操作" width="260" fixed="right" align="center">
+      <el-table-column label="操作" width="260" fixed="right" align="center">
         <template #default="{ row }">
-          <el-button size="small" link type="primary" @click="edit(row)">编辑</el-button>
+          <!-- 查看/编辑：全员可见，进入设计器后按 workflow:edit 自动降级为只读巡检 -->
+          <el-button size="small" link type="primary" @click="edit(row)">{{ canEdit ? '编辑' : '查看' }}</el-button>
           <el-button
-              v-if="row.isPublish === 1"
+              v-if="canEdit && row.isPublish === 1"
               size="small"
               link
               type="warning"
@@ -60,7 +61,7 @@
           >撤销发布
           </el-button>
           <el-button
-              v-else
+              v-else-if="canEdit"
               size="small"
               link
               type="success"
@@ -69,6 +70,7 @@
           >发布
           </el-button>
           <el-button
+              v-if="canEdit"
               size="small"
               link
               type="danger"

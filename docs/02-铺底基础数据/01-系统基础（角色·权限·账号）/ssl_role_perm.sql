@@ -1,6 +1,6 @@
 -- 表：ssl_role_perm
 -- 内容：角色-权限点授权（内置角色的法定权限交集，页面不可越过）
--- 行数：160    幂等：先清空本表再插入，可重复执行
+-- 行数：162    幂等：先清空本表再插入，可重复执行
 SET NAMES utf8mb4;
 
 TRUNCATE TABLE `ssl_role_perm`;
@@ -45,8 +45,6 @@ INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (38, 'KEY_ADMIN', 'menu:ocsp', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (39, 'KEY_ADMIN', 'menu:tsa', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (40, 'KEY_ADMIN', 'cert:list', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
-INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (41, 'KEY_ADMIN', 'cert:key:download', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
-INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (42, 'KEY_ADMIN', 'cert:export', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (43, 'KEY_ADMIN', 'ca:init', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (44, 'KEY_ADMIN', 'ca:seal', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (45, 'KEY_ADMIN', 'ca:unseal', NULL, NULL, '2026-11-03 13:55:10', NULL, NULL, '2026-11-03 13:55:10');
@@ -71,6 +69,8 @@ INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495837926899713, 'ADMIN', 'user:list', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495837926899714, 'ADMIN', 'user:create', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495837926899715, 'ADMIN', 'user:update', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
+INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495840590282758, 'ADMIN', 'role:update', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
+INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495840590282759, 'ADMIN', 'role:perm', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495837994008578, 'OPERATOR', 'menu:dashboard', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495837994008579, 'OPERATOR', 'menu:applications', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');
 INSERT INTO `ssl_role_perm` (`id`, `role_code`, `perm_code`, `created_by_user_id`, `created_by_name`, `created_at`, `updated_by_user_id`, `updated_by_name`, `updated_at`) VALUES (2117495838056923137, 'OPERATOR', 'menu:certs', NULL, '系统', '2026-11-03 13:55:24', NULL, '系统', '2026-11-03 13:55:24');

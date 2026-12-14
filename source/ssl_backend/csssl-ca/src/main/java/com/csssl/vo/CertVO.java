@@ -26,6 +26,12 @@ public class CertVO {
     private String serialHex;
     private String subjectCn;
     private String certType;
+    /** 证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS */
+    private String certUsage;
+    /** 所属业务系统ID / 名称快照（ROOT 为空） */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long systemId;
+    private String systemName;
     private String algorithm;
     private String issuerCn;
     private String san;
@@ -42,7 +48,7 @@ public class CertVO {
     private String employeeNo;
     /** 签发人中文姓名（业务表姓名快照；未登录的系统签发为「系统」） */
     private String createdByName;
-    /** 私钥是否在 CA 侧保险库（在线签发=true 可下载/导P12；CSR/公钥直签=false 私钥由申请方自持） */
+    /** 私钥是否在 CA 侧保险库（在线签发=true；CSR/公钥直签=false 私钥由申请方自持） */
     private Boolean keyHeld;
     /** 叶子证书 PEM（BEGIN CERTIFICATE 单段）；仅详情接口回填，列表不带，避免撑大分页响应 */
     private String certPem;
@@ -58,6 +64,9 @@ public class CertVO {
         vo.setSerialHex(c.getSerialHex());
         vo.setSubjectCn(c.getSubjectCn());
         vo.setCertType(c.getCertType());
+        vo.setCertUsage(c.getCertUsage());
+        vo.setSystemId(c.getSystemId());
+        vo.setSystemName(c.getSystemName());
         vo.setAlgorithm(c.getAlgorithm());
         vo.setIssuerCn(c.getIssuerCn());
         vo.setSan(c.getSan());

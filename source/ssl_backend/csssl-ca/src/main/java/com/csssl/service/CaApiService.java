@@ -39,6 +39,7 @@ public class CaApiService {
     private final CertTemplateMapper templateMapper;
     private final CaCertMapper certMapper;
     private final CertApplicationService applicationService;
+    private final CaSystemService caSystemService;
     private final CertService certService;
 
     private static String apiUsername(ApiClient client) {
@@ -124,8 +125,11 @@ public class CaApiService {
         dto.setPublicKeyPem(body.getPublicKeyPem());
         dto.setSan(body.getSan());
         dto.setDescription(body.getDescription());
-        // 系统维度：取 API 客户端绑定的系统名（ssl_api_client.system_name），缺失时回落到公司首个系统名
-        dto.setSystemName(client.getSystemName());
+        // 系统维度：API 客户端绑定的业务系统（ssl_api_client.system_name 存系统名）；
+        // 未绑定时回落公司首个系统，兼容解耦前只配了公司、没配系统的存量客户端
+        String clientSystem = client.getSystemName() == null ? null : client.getSystemName().trim();
+        dto.setSystemName(clientSystem == null || clientSystem.isBlank()
+                ? caSystemService.firstSystemName(company) : clientSystem);
 
         CertApplication app;
         try {

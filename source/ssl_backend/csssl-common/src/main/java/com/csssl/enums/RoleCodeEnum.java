@@ -21,7 +21,7 @@ import java.util.Set;
  * + 按 GB/T 25056 §10.1 八类职责拆出的运营子角色（COMPANY_ADMIN/USER_ADMIN/RA_ADMIN/AUDIT_ADMIN）；
  * 另支持后台自建自定义角色（builtin=0）。</p>
  * <ul>
- *   <li>ADMIN          系统管理员：账号建号与档案维护；全菜单只读巡检（证书/申请/公司/模板/审计只查看），签发/审核/吊销/启停公司/角色授权等操作不沾（三员分立）</li>
+ *   <li>ADMIN          系统管理员：全菜单只读巡检；可维护角色档案与菜单/按钮授权。签发/审核/吊销/启停公司等业务操作不沾</li>
  *   <li>OPERATOR       CA操作员：录入证书申请、执行签发（签发与审核分离）</li>
  *   <li>APPROVER       审核员：审核证书申请（不得与录入同一人）</li>
  *   <li>AUDITOR        审计员：仅可查看审计与证书，不可签发/审核，独立于业务操作</li>
@@ -37,7 +37,7 @@ import java.util.Set;
 @Getter
 public enum RoleCodeEnum {
 
-    ADMIN("ADMIN", "系统管理员", "全菜单只读巡检（证书/申请/公司/模板/审计/用户只查看与检索），签发/审核/吊销/启停公司/建号/角色授权等操作一律不沾", 10, true, set(
+    ADMIN("ADMIN", "系统管理员", "全菜单只读巡检；可维护角色档案与菜单/按钮授权。签发/审核/吊销/启停公司等业务操作一律不沾", 10, true, set(
             PermissionCatalog.MENU_APPLICATIONS, PermissionCatalog.MENU_CERTS,
             PermissionCatalog.MENU_CRL, PermissionCatalog.MENU_OCSP, PermissionCatalog.MENU_TSA,
             PermissionCatalog.MENU_COMPANIES, PermissionCatalog.MENU_COMPANY_OPS,
@@ -48,6 +48,7 @@ public enum RoleCodeEnum {
             PermissionCatalog.CA_SHARE_VIEW,
             PermissionCatalog.CA_SUBCA_REBUILD_VIEW,
             PermissionCatalog.APP_LIST_APPROVERS,
+            PermissionCatalog.ROLE_UPDATE, PermissionCatalog.ROLE_PERM,
             PermissionCatalog.MENU_WORKFLOW)),
 
     OPERATOR("OPERATOR", "CA操作员", "证书申请录入、对已批准申请执行签发、发起吊销/挂起/更新操作单；签发与审核分离", 20, true, set(

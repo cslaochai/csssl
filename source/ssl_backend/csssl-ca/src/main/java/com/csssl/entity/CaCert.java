@@ -40,9 +40,20 @@ public class CaCert extends AuditColumns {
     private String certSource;
 
     /**
-     * 所属系统（每系统一张专属二级CA；ROOT 为 NULL，SUB_CA 与签发证书行都填所属系统名=证书主体 O）
+     * 所属系统名快照（证书主体 O；ROOT 为 NULL）。SUB_CA 行填其纳管系统名或公司名。
      */
     private String systemName;
+
+    /**
+     * 所属业务系统ID（ssl_ca_system.id；ROOT 为 NULL）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long systemId;
+
+    /**
+     * 证书用途：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS OTHER-其他
+     */
+    private String certUsage;
 
     /**
      * 证书序列号（16进制，唯一）

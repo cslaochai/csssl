@@ -247,12 +247,40 @@
         </el-tab-pane>
         <el-tab-pane :label="`公司下面的系统${detail?.systems?.length ? `（${detail.systems.length}）` : ''}`" name="systems">
           <el-table :data="detail?.systems || []" stripe size="small" style="width: 100%">
-            <el-table-column label="系统名称（证书主体O）" min-width="200">
+            <el-table-column label="系统名称" min-width="200">
               <template #default="{ row }">
                 <div>{{ row.systemName }}</div>
+                <div class="cell-sub">{{ row.systemCode || '—' }}</div>
               </template>
             </el-table-column>
-            <el-table-column class-name="cell-mono" label="接入ID（App ID）" min-width="260" show-overflow-tooltip>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="SYSTEM_TYPE_TAG[row.systemType] || 'info'">{{ systemTypeText(row.systemType) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="签发方式" width="110">
+              <template #default="{ row }">
+                <el-tag v-if="row.externalIssued" size="small" type="warning">外部签发</el-tag>
+                <el-tag v-else size="small" type="success">本平台签发</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="可签发用途" min-width="200">
+              <template #default="{ row }">
+                <el-tag v-for="u in usageList(row.allowedUsages)" :key="u" class="usage-tag" size="small" type="info">
+                  {{ usageText(u) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="有效证书" width="90" align="center">
+              <template #default="{ row }">{{ row.certCount ?? 0 }}</template>
+            </el-table-column>
+            <el-table-column label="部署 / 对接" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">
+                <div>{{ deployText(row) }}</div>
+                <div v-if="row.counterparty" class="cell-sub">对接：{{ row.counterparty }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column class-name="cell-mono" label="接入ID（App ID）" min-width="240" show-overflow-tooltip>
               <template #default="{ row }">
                 <template v-if="row.appId">
                   <span>{{ row.appId }}</span>
@@ -261,19 +289,14 @@
                 <span v-else class="cell-sub">未登记凭证</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="90">
-              <template #default="{ row }">
-                <el-tag v-if="row.appId" :type="row.status === 1 ? 'success' : 'info'" size="small">
-                  {{ row.status === 1 ? '启用' : '停用' }}
-                </el-tag>
-                <span v-else>—</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="密钥版本" width="90">
-              <template #default="{ row }">{{ row.secretVersion ?? '—' }}</template>
-            </el-table-column>
-            <el-table-column label="最近调用" width="160">
+            <el-table-column label="最近调用" width="150">
               <template #default="{ row }">{{ row.lastUsedAt || '—' }}</template>
+            </el-table-column>
+            <el-table-column align="right" fixed="right" label="操作" width="90">
+              <template #default="{ row }">
+                <el-button v-if="hasPerm('company:create') || hasPerm('apiclient:manage')" link size="small"
+                           type="primary" @click="openEditSystem(row)">编辑</el-button>
+              </template>
             </el-table-column>
           </el-table>
           <div v-if="!detail?.systems?.length" class="empty-tip">该公司暂无系统</div>
@@ -414,11 +437,45 @@
     </el-dialog>
 
     <!-- 新增系统：建系统同时登记它的接入凭证，secret 只展示一次 -->
-    <el-dialog v-model="systemCreateVisible" :close-on-click-modal="false" title="新增系统" width="560px">
-      <el-form :model="systemForm" label-width="120px">
+    <el-dialog v-model="systemCreateVisible" :close-on-click-modal="false" title="新增系统" width="620px">
+      <el-form :model="systemForm" label-width="110px">
         <el-form-item label="系统名称" required>
-          <el-input v-model="systemForm.systemName" maxlength="64" placeholder="如 影像系统 PACS（即证书主体 O）"/>
-          <div class="cell-sub">系统名进证书主体 O，签发后不可修改；同时作为该系统接入凭证的名称，最长 64 字符。</div>
+          <el-input v-model="systemForm.systemName" maxlength="64" placeholder="如 影像系统 PACS、医保前置机"/>
+          <div class="cell-sub">系统名作为证书域标识与接入凭证名称，公司内唯一，最长 64 字符。</div>
+        </el-form-item>
+        <el-form-item label="系统编码">
+          <el-input v-model="systemForm.systemCode" maxlength="64" placeholder="可选，如 HIS / PACS / YB_PREPO；留空自动生成"/>
+        </el-form-item>
+        <el-form-item label="系统类型">
+          <el-select v-model="systemForm.systemType" style="width: 100%">
+            <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="可签发用途">
+          <el-select v-model="systemForm.allowedUsages" multiple style="width: 100%"
+                     placeholder="该系统需要哪几类证书">
+            <el-option v-for="u in CERT_USAGES" :key="u.value" :label="u.label" :value="u.value"/>
+          </el-select>
+          <div class="cell-sub">人员签名=医生签病历/处方；设备通信=前置机、自助机等设备证书；服务端TLS=对外 HTTPS。</div>
+        </el-form-item>
+        <el-form-item label="签发方式">
+          <el-radio-group v-model="systemForm.externalIssued">
+            <el-radio :value="0">本平台签发</el-radio>
+            <el-radio :value="1">外部 CA 签发（只登记）</el-radio>
+          </el-radio-group>
+          <div class="cell-sub">外部签发如医保前置机：证书由国家医保统一 PKI 签发，本平台只登记台账、做到期提醒，不代签。</div>
+        </el-form-item>
+        <el-form-item label="部署方式">
+          <el-radio-group v-model="systemForm.deployMode">
+            <el-radio value="LOCAL">本地</el-radio>
+            <el-radio value="CLOUD">云上</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="部署位置">
+          <el-input v-model="systemForm.deployLocation" maxlength="128" placeholder="可选，如 各定点医疗机构机房"/>
+        </el-form-item>
+        <el-form-item label="对接方">
+          <el-input v-model="systemForm.counterparty" maxlength="128" placeholder="可选，如 国家医疗保障信息平台"/>
         </el-form-item>
         <el-form-item label="IP 白名单">
           <el-input v-model="systemForm.ipAllowlist" placeholder="可选，逗号分隔；留空表示不限制"/>
@@ -431,6 +488,54 @@
         <div class="dialog-footer">
           <el-button @click="systemCreateVisible = false">取消</el-button>
           <el-button :loading="systemSubmitting" type="primary" @click="onCreateSystem">创建并生成凭证</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 系统设置：调整类型、可签发用途、部署信息与启停 -->
+    <el-dialog v-model="systemEditVisible" :close-on-click-modal="false" title="系统设置" width="560px">
+      <el-form :model="systemEditForm" label-width="110px">
+        <el-form-item label="系统名称">
+          <el-input :model-value="systemEditForm.systemName" disabled/>
+        </el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="systemEditForm.systemType" style="width: 100%">
+            <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="签发方式">
+          <el-radio-group v-model="systemEditForm.externalIssued">
+            <el-radio :value="0">本平台签发</el-radio>
+            <el-radio :value="1">外部 CA 签发（只登记）</el-radio>
+          </el-radio-group>
+          <div class="dn-tip">外部签发（如医保前置机证书由国家医保统一 PKI 签发）只做台账与到期提醒，本平台不代签。</div>
+        </el-form-item>
+        <el-form-item label="可签发用途">
+          <el-select v-model="systemEditForm.allowedUsages" multiple style="width: 100%">
+            <el-option v-for="u in CERT_USAGES" :key="u.value" :label="u.label" :value="u.value"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="部署方式">
+          <el-radio-group v-model="systemEditForm.deployMode">
+            <el-radio value="LOCAL">本地</el-radio>
+            <el-radio value="CLOUD">云上</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="部署位置">
+          <el-input v-model="systemEditForm.deployLocation" maxlength="128"/>
+        </el-form-item>
+        <el-form-item label="对接方">
+          <el-input v-model="systemEditForm.counterparty" maxlength="128"/>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-switch v-model="systemEditForm.status" :active-value="1" :inactive-value="0"
+                     active-text="启用" inactive-text="停用"/>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="systemEditVisible = false">取消</el-button>
+          <el-button :loading="systemSubmitting" type="primary" @click="onUpdateSystem">保存</el-button>
         </div>
       </template>
     </el-dialog>
@@ -502,6 +607,7 @@ import {
   rebindApiClientKey,
   rotateApiClient,
   setApiClientStatus,
+  updateSystem,
   submitCompanyOp
 } from '@/api/system'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES, toTotal} from '@/lib/pagination'
@@ -569,11 +675,60 @@ const keyBindVisible = ref(false)
 const keyBindSubmitting = ref(false)
 const keyForm = reactive({id: null, systemName: '', signPublicKey: ''})
 
-// ===== 公司下的系统（证书域单元）：系统名 = 主体 O，公司内唯一 =====
+// ===== 公司下的业务系统（证书归属单元）：系统名公司内唯一，与二级 CA 解耦 =====
+const SYSTEM_TYPES = [
+  {value: 'HIS', label: '院内业务系统'},
+  {value: 'INSURANCE', label: '医保平台'},
+  {value: 'PREPOSITORY', label: '前置机'},
+  {value: 'SETTLEMENT', label: '结算系统'},
+  {value: 'DEVICE', label: '设备/终端'},
+  {value: 'OTHER', label: '其他'}
+]
+const CERT_USAGES = [
+  {value: 'PERSON_SIGN', label: '人员签名'},
+  {value: 'DEVICE_COMM', label: '设备通信'},
+  {value: 'SERVER_TLS', label: '服务端TLS'}
+]
+const SYSTEM_TYPE_TAG = {
+  HIS: 'primary',
+  INSURANCE: 'success',
+  PREPOSITORY: 'warning',
+  SETTLEMENT: 'success',
+  DEVICE: 'info',
+  OTHER: 'info'
+}
 const systems = ref([])
 const systemCreateVisible = ref(false)
+const systemEditVisible = ref(false)
 const systemSubmitting = ref(false)
-const systemForm = reactive({systemName: '', ipAllowlist: '', description: ''})
+const systemForm = reactive({
+  systemName: '', systemCode: '', systemType: 'OTHER',
+  allowedUsages: ['PERSON_SIGN', 'DEVICE_COMM', 'SERVER_TLS'],
+  deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0,
+  ipAllowlist: '', description: ''
+})
+const systemEditForm = reactive({
+  id: null, systemName: '', systemType: 'OTHER', allowedUsages: [],
+  deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0, status: 1
+})
+
+function systemTypeText(type) {
+  return (SYSTEM_TYPES.find(t => t.value === type) || SYSTEM_TYPES[SYSTEM_TYPES.length - 1]).label
+}
+
+function usageList(csv) {
+  return String(csv || '').split(',').map(s => s.trim()).filter(Boolean)
+}
+
+function usageText(code) {
+  return (CERT_USAGES.find(u => u.value === code) || {label: code}).label
+}
+
+function deployText(row) {
+  const mode = row.deployMode === 'CLOUD' ? '云上' : (row.deployMode === 'LOCAL' ? '本地' : '')
+  const parts = [mode, row.deployLocation].filter(Boolean)
+  return parts.length ? parts.join(' · ') : '—'
+}
 
 // 系统为行、凭证为列：一个系统多套凭证时各占一行；尚无凭证的系统也要出现在列表里
 const systemRows = computed(() => {
@@ -826,8 +981,57 @@ async function loadSystems() {
 }
 
 function openCreateSystem() {
-  Object.assign(systemForm, {systemName: '', ipAllowlist: '', description: ''})
+  Object.assign(systemForm, {
+    systemName: '', systemCode: '', systemType: 'OTHER',
+    allowedUsages: ['PERSON_SIGN', 'DEVICE_COMM', 'SERVER_TLS'],
+    deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0,
+    ipAllowlist: '', description: ''
+  })
   systemCreateVisible.value = true
+}
+
+function openEditSystem(row) {
+  Object.assign(systemEditForm, {
+    id: row.systemId || row.id,
+    systemName: row.systemName,
+    systemType: row.systemType || 'OTHER',
+    allowedUsages: usageList(row.allowedUsages),
+    deployMode: row.deployMode || '',
+    deployLocation: row.deployLocation || '',
+    counterparty: row.counterparty || '',
+    externalIssued: row.externalIssued ? 1 : 0,
+    status: row.status === 0 ? 0 : 1
+  })
+  systemEditVisible.value = true
+}
+
+async function onUpdateSystem() {
+  if (!systemEditForm.allowedUsages.length) {
+    ElMessage.warning('至少保留一类可签发用途')
+    return
+  }
+  systemSubmitting.value = true
+  try {
+    await updateSystem({
+      id: systemEditForm.id,
+      systemType: systemEditForm.systemType,
+      allowedUsages: systemEditForm.allowedUsages,
+      deployMode: systemEditForm.deployMode || '',
+      deployLocation: systemEditForm.deployLocation.trim(),
+      counterparty: systemEditForm.counterparty.trim(),
+      externalIssued: systemEditForm.externalIssued ? 1 : 0,
+      status: systemEditForm.status
+    })
+    systemEditVisible.value = false
+    ElMessage.success('系统设置已保存')
+    await loadSystems()
+    if (detail.value?.uscc) {
+      const res = await getCompany(detail.value.uscc)
+      if (res?.data) detail.value = res.data
+    }
+  } finally {
+    systemSubmitting.value = false
+  }
 }
 
 // 新增系统 = 建系统 + 登记该系统的接入凭证，一次做完只给一份一次性 secret
@@ -842,6 +1046,13 @@ async function onCreateSystem() {
     await createSystem({
       companyUscc: clientsTarget.value.uscc,
       systemName: name,
+      systemCode: systemForm.systemCode.trim() || null,
+      systemType: systemForm.systemType,
+      allowedUsages: systemForm.allowedUsages.join(','),
+      deployMode: systemForm.deployMode || '',
+      deployLocation: systemForm.deployLocation.trim(),
+      counterparty: systemForm.counterparty.trim(),
+      externalIssued: systemForm.externalIssued ? 1 : 0,
       description: systemForm.description.trim() || null
     })
     await loadSystems()
@@ -1080,6 +1291,10 @@ async function loadSimpleUsers(companyUscc) {
 .font-medium {
   font-weight: 500;
   color: #1e293b;
+}
+
+.usage-tag {
+  margin: 0 4px 2px 0;
 }
 
 .dialog-tip {

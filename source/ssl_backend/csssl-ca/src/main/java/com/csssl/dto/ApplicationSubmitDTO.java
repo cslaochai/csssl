@@ -17,7 +17,24 @@ public class ApplicationSubmitDTO {
     private String companyUscc;
 
     /**
-     * 所属系统（= 证书主体 O）；缺省时用该公司首个系统名兜底
+     * 申请主体类型（对齐 EJBCA End Entity 类型）：PERSON-人员签名 DEVICE-设备/端点 SYSTEM-系统服务端。
+     * 不传时按模板证书类型推断：CLIENT→PERSON，SERVER→DEVICE。
+     */
+    private String subjectType;
+
+    /**
+     * 申请主体标识：PERSON-工号 DEVICE-主机名/设备序列号 SYSTEM-系统编码（不传时由后端按主体推导）
+     */
+    private String subjectRef;
+
+    /**
+     * 目标业务系统ID（ssl_ca_system.id）：证书归属单元。
+     * PERSON 主体可空（归属统计用，缺省回落公司首个系统）；DEVICE / SYSTEM 主体必填。
+     */
+    private Long systemId;
+
+    /**
+     * 所属系统名（历史字段，仅兼容旧接口；新前端改用 systemId，后端以 systemId 为准）
      */
     private String systemName;
 

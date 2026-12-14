@@ -208,9 +208,6 @@ export function getCert(id) {
 export function downloadCertPem(id) {
   return request.post('/admin/certs/cert-pem', { id })
 }
-export function downloadKeyPem(id) {
-  return request.post('/admin/certs/key-pem', { id })
-}
 /** 导出证书压缩包（ZIP，不加密）：内含证书链 PEM */
 export function downloadCertZip(id) {
   return request.post('/admin/certs/export-zip', { id }, { responseType: 'blob' })
@@ -407,14 +404,18 @@ export function rebindApiClientKey(id, signPublicKey) {
   return request.post('/admin/api-clients/rebind-key', { id, signPublicKey })
 }
 
-// ===== 公司下的系统（证书域单元，系统名 = 主体 O） =====
+// ===== 公司下的业务系统（证书归属单元；与二级 CA 解耦） =====
 /** 按公司列出系统：{companyUscc} */
 export function listSystems(companyUscc) {
   return request.post('/admin/systems/list', {companyUscc})
 }
-/** 新增系统：{companyUscc, systemName, description?}（公司内系统名唯一） */
+/** 新增系统：{companyUscc, systemName, systemCode?, systemType?, allowedUsages?, deployMode?, deployLocation?, counterparty?, description?} */
 export function createSystem(data) {
   return request.post('/admin/systems/create', data)
+}
+/** 更新系统档案：{id, systemType?, allowedUsages?[], deployMode?, deployLocation?, counterparty?, status?, description?} */
+export function updateSystem(data) {
+  return request.post('/admin/systems/update', data)
 }
 /** 轮换接入密钥：{id} → 一次性新 secret */
 export function rotateApiClient(id) {
@@ -426,10 +427,6 @@ export function setApiClientStatus(id, enabled) {
 }
 
 // ===== 导出 =====
-/** 导出 PKCS#12：口令放 POST body（避免 URL 泄漏），返回二进制 blob */
-export function exportCertP12(id, password) {
-  return request.post('/admin/certs/export-p12', { id, password }, { responseType: 'blob' })
-}
 export function exportAuditCsv(companyUscc) {
   return request.post('/admin/audit/export', { companyUscc })
 }
