@@ -58,7 +58,7 @@ public class CertController {
         return Result.success("查询成功", certService.page(query.getPageNo(), query.getPageSize(),
                 query.getCertType(), query.getStatus(), query.getKeyword(), scope,
                 query.getExpiringDays(), query.getLeafOnly(),
-                query.getSystemId(), query.getCertUsage()));
+                query.getSystemId(), query.getCertUsage(), query.getCertSource()));
     }
 
     /**
@@ -70,6 +70,19 @@ public class CertController {
             throw new IllegalArgumentException("参数 id 不能为空");
         }
         return Result.success("查询成功", certService.detailVisible(body.getId(), null));
+    }
+
+    /**
+     * 登记外部 CA 已签发的证书（只入台账 + 到期提醒；本平台不代签、不代吊销、不代更新）。
+     *
+     * <p>典型：医保前置机/终端设备证书由国家医保统一 PKI 签发后下发，医院侧只需登记与到期监控。
+     * 这不是发证入口：写库标记 cert_source=IMPORTED，不产生私钥、不进本域 CRL。</p>
+     */
+    @PreAuthorize("hasAuthority('cert:import')")
+    @PostMapping("/certs/import")
+    public Result<CertVO> importExternal(@Valid @RequestBody CertImportDTO body, HttpServletRequest request) {
+        return Result.success("登记成功", certService.importExternal(body,
+                UserUtils.requireLoginUser(), clientIp(request)));
     }
 
     /**

@@ -31,6 +31,7 @@ import org.bouncycastle.asn1.x500.RDN;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -151,7 +152,7 @@ public class CertService {
      */
     public Page<CertVO> page(long pageNo, long pageSize, String certType, String status, String keyword,
                              String companyScope, Integer expiringDays, Boolean leafOnly,
-                             Long systemId, String certUsage) {
+                             Long systemId, String certUsage, String certSource) {
         LambdaQueryWrapper<CaCert> qw = new LambdaQueryWrapper<>();
         if (companyScope != null && !companyScope.isBlank()) {
             qw.eq(CaCert::getCompanyUscc, companyScope);
@@ -161,6 +162,9 @@ public class CertService {
         }
         if (certUsage != null && !certUsage.isBlank()) {
             qw.eq(CaCert::getCertUsage, certUsage.trim().toUpperCase());
+        }
+        if (certSource != null && !certSource.isBlank()) {
+            qw.eq(CaCert::getCertSource, certSource.trim().toUpperCase());
         }
         if (leafOnly != null && leafOnly) {
             // 只要叶子证书（终端证书视角）
@@ -330,10 +334,142 @@ public class CertService {
     }
 
     /**
+     * 外部证书登记（外部 CA 已签发，本平台只入台账 + 到期提醒，不签发、不进本域 CRL）。
+     *
+     * <p>厂商对应：Keyfactor/Venafi 的 imported certificate —— 只有清单与生命周期治理。
+     * 典型场景：医保前置机证书由国家医保统一 PKI 签发后下发到医院，医院侧只需登记、
+     * 监控到期、挂到对应系统台账上，绝不拿自家 SUB_CA 代签。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public CertVO importExternal(com.csssl.dto.CertImportDTO body, LoginUser actor, String ip) {
+        String pem = body.getCertPem() == null ? "" : body.getCertPem().trim();
+        if (pem.isEmpty()) {
+            throw new IllegalArgumentException("证书 PEM 不能为空");
+        }
+        if (pem.toUpperCase().contains("PRIVATE KEY")) {
+            throw new IllegalArgumentException("只能登记公钥证书：内容包含私钥，拒绝入库（私钥请留在持有设备上）");
+        }
+        String companyUscc = body.getCompanyUscc() == null ? "" : body.getCompanyUscc().trim();
+        CaCompany company = checkIssueCompany(companyUscc);
+        X509Certificate cert;
+        try {
+            cert = PemUtil.parseCert(pem);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("证书 PEM 解析失败：" + e.getMessage());
+        }
+        String serial = cert.getSerialNumber().toString(16);
+        Long dup = certMapper.selectCount(new LambdaQueryWrapper<CaCert>()
+                .eq(CaCert::getCompanyUscc, companyUscc)
+                .eq(CaCert::getSerialHex, serial));
+        if (dup != null && dup > 0) {
+            throw new IllegalArgumentException("该证书已登记过（序列号 " + serial + "），如需更新请联系证书持有人换证");
+        }
+        CaSystem system = body.getSystemId() == null ? null
+                : caSystemService.requireById(companyUscc, body.getSystemId());
+
+        String usage = body.getCertUsage() == null ? "" : body.getCertUsage().trim().toUpperCase();
+        com.csssl.enums.CertUsageEnum usageEnum = usage.isEmpty()
+                ? com.csssl.enums.CertUsageEnum.DEVICE_COMM : com.csssl.enums.CertUsageEnum.fromCode(usage);
+        if (usageEnum == null) {
+            throw new IllegalArgumentException("未知的证书用途：" + usage);
+        }
+        String type = usageEnum.getDefaultCertType() == null ? "SERVER" : usageEnum.getDefaultCertType();
+        if (!TYPES.contains(type)) {
+            type = "SERVER";
+        }
+        String issuerCn = cnOf(cert, true);
+        String subjectCn = CertUtil.subjectCn(cert);
+        LocalDateTime notBefore = cert.getNotBefore().toInstant()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        LocalDateTime notAfter = cert.getNotAfter().toInstant()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        String owner = body.getOwnerName() == null || body.getOwnerName().isBlank()
+                ? (system != null && system.getCounterparty() != null && !system.getCounterparty().isBlank()
+                ? system.getCounterparty() : issuerCn)
+                : body.getOwnerName().trim();
+
+        CaCert row = new CaCert();
+        row.setCompanyUscc(companyUscc);
+        row.setCertSource("IMPORTED");
+        row.setOwnerName(owner);
+        row.setSystemName(system == null ? null : system.getSystemName());
+        row.setSystemId(system == null ? null : system.getId());
+        row.setCertUsage(usageEnum.getCode());
+        row.setSerialHex(serial);
+        row.setSubjectCn(subjectCn);
+        row.setCertType(type);
+        row.setAlgorithm("EC".equals(cert.getPublicKey().getAlgorithm()) ? CertUtil.ALG_SM2 : CertUtil.ALG_RSA2048);
+        row.setIssuerCn(issuerCn);
+        row.setSan(sanText(cert));
+        row.setValidFrom(notBefore);
+        row.setValidTo(notAfter);
+        row.setStatus(notAfter.isBefore(LocalDateTime.now()) ? "EXPIRED" : "VALID");
+        row.setCertPem(PemUtil.certToPem(cert));
+        row.setDescription(body.getDescription());
+        row.setCreatedAt(LocalDateTime.now());
+        certMapper.insert(row);
+        auditService.record(actor, "CERT_IMPORT", String.valueOf(row.getId()),
+                "登记外部证书：" + subjectCn + "（签发者 " + issuerCn + "，序列号 " + serial + "）"
+                        + companySuffix(companyUscc), ip, companyUscc);
+        log.info("[外部证书登记][{}] id={}, cn={}, issuer={}, serial={}, source={}",
+                companyUscc, row.getId(), subjectCn, issuerCn, serial, row.getCertSource());
+        return CertVO.from(row);
+    }
+
+    /**
+     * 外部证书的 DN 名称提取（issuer=true 取签发者 CN，否则取主体 CN）
+     */
+    private static String cnOf(X509Certificate cert, boolean issuer) {
+        try {
+            X500Name name = X500Name.getInstance((issuer ? cert.getIssuerX500Principal()
+                    : cert.getSubjectX500Principal()).getEncoded());
+            RDN[] rdns = name.getRDNs(BCStyle.CN);
+            if (rdns != null && rdns.length > 0 && rdns[0].getFirst() != null) {
+                return rdns[0].getFirst().getValue().toString();
+            }
+        } catch (Exception ignored) {
+            // 落到下面的兜底
+        }
+        return issuer ? cert.getIssuerX500Principal().getName() : cert.getSubjectX500Principal().getName();
+    }
+
+    /**
+     * SAN 列表文本（DNS/IP/URI，逗号分隔）；无 SAN 返回 null
+     */
+    private static String sanText(X509Certificate cert) {
+        try {
+            java.util.Collection<List<?>> sans = cert.getSubjectAlternativeNames();
+            if (sans == null || sans.isEmpty()) {
+                return null;
+            }
+            List<String> parts = new ArrayList<>();
+            for (List<?> san : sans) {
+                if (san.size() > 1 && san.get(1) != null) {
+                    parts.add(String.valueOf(san.get(1)));
+                }
+            }
+            return parts.isEmpty() ? null : String.join(",", parts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 外部导入证书只读：证书状态由对方 CA 的 CRL/OCSP 决定，本院不改它的生命周期
+     */
+    private static void rejectImported(CaCert row, String action) {
+        if ("IMPORTED".equals(row.getCertSource())) {
+            throw new IllegalArgumentException("该证书由外部 CA 签发（仅登记台账），本平台不能" + action
+                    + "；如需变更请到签发方办理");
+        }
+    }
+
+    /**
      * 吊销证书
      */
     public CertVO revoke(Long id, String reason, LoginUser actor, String ip) {
         CaCert row = findById(id);
+        rejectImported(row, "吊销");
         if (CaService.TYPE_ROOT.equals(row.getCertType())) {
             throw new IllegalArgumentException("根CA证书不允许吊销，如需重建请使用「初始化根CA」");
         }
@@ -353,6 +489,7 @@ public class CertService {
      */
     public CertVO suspend(Long id, String reason, LoginUser actor, String ip) {
         CaCert row = findById(id);
+        rejectImported(row, "挂起");
         if (CaService.TYPE_ROOT.equals(row.getCertType())) {
             throw new IllegalArgumentException("根CA证书不支持挂起");
         }
@@ -393,6 +530,7 @@ public class CertService {
      */
     public CertVO renew(String companyUscc, Long id, Integer validityDays, LoginUser actor, String ip) {
         CaCert old = findById(id);
+        rejectImported(old, "更新");
         requireCompanyMatch(companyUscc, old);
         if (CaService.TYPE_ROOT.equals(old.getCertType())) {
             throw new IllegalArgumentException("根CA证书不支持在线更新");
@@ -447,6 +585,7 @@ public class CertService {
      */
     public CertVO rekey(String companyUscc, Long id, Integer validityDays, LoginUser actor, String ip) {
         CaCert old = findById(id);
+        rejectImported(old, "换密钥");
         requireCompanyMatch(companyUscc, old);
         if (CaService.TYPE_ROOT.equals(old.getCertType()) || "SUB_CA".equals(old.getCertType())) {
             throw new IllegalArgumentException("根CA/二级CA不支持在线重签（CA 密钥轮换属系统维护，另走流程）");
@@ -526,6 +665,10 @@ public class CertService {
      */
     public String certPem(Long id) {
         CaCert row = findById(id);
+        // 外部导入证书：链在对方 PKI，本院不拼自家 SUB_CA/根，原样返回登记到的证书
+        if ("IMPORTED".equals(row.getCertSource())) {
+            return row.getCertPem();
+        }
         StringBuilder chain = new StringBuilder(row.getCertPem());
         if (CaService.TYPE_SUB_CA.equals(row.getCertType())) {
             // 二级CA 的上级是根CA（走 matchingSubCa 会按 issuer 找不到而错配成当前 SUB_CA）
