@@ -379,11 +379,8 @@ function autoPickTemplate() {
     submitForm.templateId = person.id
     return
   }
-  // 设备证书：医保侧设备（前置机/结算/平台）用医保设备模板，院内服务器用服务端通信模板
-  const sys = companySystems.value.find(s => s.id === submitForm.systemId)
-  const medins = /医保|YB_|INSURANCE|PREPOSITORY|SETTLEMENT/.test(
-      `${sys?.systemType || ''} ${sys?.systemCode || ''} ${sys?.systemName || ''}`)
-  const picked = pool.find(t => (t.templateCode || '') === (medins ? 'MEDINS_DEVICE' : 'SERVER_COMM')) || pool[0]
+  // 设备/系统证书：SERVER 类模板当前只有「服务端通信证书」，按编码优先、否则取第一张
+  const picked = pool.find(t => (t.templateCode || '') === 'SERVER_COMM') || pool[0]
   submitForm.templateId = picked.id
 }
 

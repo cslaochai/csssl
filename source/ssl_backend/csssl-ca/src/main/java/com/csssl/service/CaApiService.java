@@ -106,7 +106,7 @@ public class CaApiService {
         CertTemplate tpl = resolveTemplate(company, body.getTemplateCode());
 
         // 对外 API 通道定位收死：只发医生个人客户端证书（DOCTOR_SIGN）。
-        // 服务端/公司通信证书（SERVER_COMM）走 CA 管理端手工签，不开放给外部 API。
+        // 服务端通信证书（SERVER_COMM）走 CA 管理端手工签，不开放给外部 API。
         if (!"CLIENT".equalsIgnoreCase(tpl.getCertType())) {
             throw new ApiException(422, "对外 API 仅受理医生客户端证书（模板 certType=CLIENT）；服务端/系统证书请通过 CA 管理端签发");
         }

@@ -944,7 +944,7 @@ public class CertApplicationService {
         throw new IllegalArgumentException("模板「" + tplLabel + "」是 "
                 + (certType.isEmpty() ? "未设置证书类型" : certType + " 类证书")
                 + "，不能用于" + subjectLabel + "申请；" + subjectLabel + "请选择 " + expect + " 类模板"
-                + ("PERSON".equals(subjectType) ? "（如「医生签名证书」）" : "（如「公司通信证书」「医保设备通信」）"));
+                + ("PERSON".equals(subjectType) ? "（如「医生签名证书」）" : "（如「服务端通信证书」）"));
     }
 
     /**

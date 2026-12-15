@@ -90,7 +90,7 @@
                     placeholder="如 SERVER_COMM / DOCTOR_SIGN / 自定义编码"/>
         </el-form-item>
         <el-form-item label="模板名称" required>
-          <el-input v-model="form.templateName" placeholder="如 公司通信证书"/>
+          <el-input v-model="form.templateName" placeholder="如 服务端通信证书"/>
         </el-form-item>
         <el-form-item v-if="!editing" label="归属">
           <el-radio-group v-model="form.companyScope">
@@ -182,12 +182,14 @@
         <el-descriptions-item label="说明" :span="2">{{ detail?.description || '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ detail?.createdAt || '-' }}</el-descriptions-item>
       </el-descriptions>
+      <div class="preview-title">按此模板签出的证书</div>
+      <pre class="cert-preview">{{ certPreview }}</pre>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import {onMounted, reactive, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Plus, Refresh, Search} from '@element-plus/icons-vue'
 import {
@@ -270,6 +272,33 @@ function typeText(t) {
 function usageText(u) {
   return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || ''
 }
+
+/**
+ * 签发效果预览：把模板字段直接落到证书结构上。
+ * 依赖方（浏览器/医保网关/验签服务）只认下面这些扩展，模板改的就是这些字节。
+ */
+const certPreview = computed(() => {
+  const t = detail.value
+  if (!t) return ''
+  const isSubCa = t.certType === 'SUB_CA'
+  const isPerson = t.certType === 'CLIENT'
+  const ku = String(t.keyUsage || '').split(',').map(s => s.trim()).filter(Boolean).join(', ') || '（未配置）'
+  return [
+    'Certificate:',
+    `    Subject: CN=<${isPerson ? '姓名' : '设备/系统名称'}>, OU=<${isPerson ? '工号' : '设备编号'}>, O=<公司主体>` +
+    (isSubCa ? `, CN=<系统名> SubCA` : ''),
+    `    Issuer:  ${isSubCa ? 'CSSL ROOT CA - <公司>' : 'CSSL SubCA - <目标系统>'}`,
+    `    Validity: ${t.validityDays} 天`,
+    `    Public Key: ${t.algorithm === 'RSA2048' ? 'RSA 2048' : 'SM2 (sm2p256v1)'}`,
+    '    X509v3 extensions:',
+    `        basicConstraints: ${isSubCa ? 'CA:TRUE, pathlen=1' : 'CA:FALSE'}`,
+    `        keyUsage: ${ku} [critical]`,
+    `        extendedKeyUsage: ${t.extKeyUsage || '（无）'}`,
+    `        certificatePolicies: ${t.policyOid || '（无）'}`,
+    `        subjectAltName: ${isPerson || isSubCa ? '（不适用）' : '申请时填写的域名/IP（可选）'}`,
+    `        authorityKeyIdentifier / subjectKeyIdentifier / CRL分发点 / OCSP地址: 签发时统一写入`
+  ].join('\n')
+})
 
 function onRowDetail(row) {
   detail.value = row
@@ -410,3 +439,25 @@ onMounted(async () => {
   companyOptions.value = await listCompaniesCached()
 })
 </script>
+
+<style scoped>
+.preview-title {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.cert-preview {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #303133;
+  background: #f5f7fa;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>
