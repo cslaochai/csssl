@@ -102,7 +102,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="verifyVisible" title="审计验签（GM/T 0034 §10.1/§10.5 防篡改校验）" width="900px">
+    <el-dialog v-model="verifyVisible" title="审计验签" width="900px">
       <el-result v-if="verify?.valid" icon="success" sub-title="记录未被篡改，由审计签名密钥签发，哈希链指向的记录签名一致"
                  title="签名有效"/>
       <el-result v-else-if="verify" icon="error" sub-title="记录内容已被改动或签名缺失" title="签名校验失败"/>
@@ -121,17 +121,7 @@
       </el-descriptions>
     </el-dialog>
 
-    <el-dialog v-model="chainVisible" title="审计哈希链对账（GM/T 0034 §10.5 链式完整性校验）" width="640px">
-      <p style="margin-bottom: 12px; color: #606266; font-size: 13px">
-        对指定 ID 区间（可空，默认全域）逐条重算规范化哈希并验证签名链，检出被增删改动的记录。
-      </p>
-      <el-alert
-          :closable="false"
-          show-icon
-          style="margin-bottom: 12px"
-          title="链为全局构造（跨公司连续），对账为跨公司视角——属合规设计：审计链完整性覆盖所有公司域记录，不随公司域切换分段。"
-          type="info"
-      />
+    <el-dialog v-model="chainVisible" title="审计哈希链对账" width="640px">
       <el-form inline>
         <el-form-item label="起始ID">
           <el-input-number v-model="chainFrom" :controls="false" :min="1" placeholder="可空" style="width: 120px"/>
@@ -176,7 +166,7 @@
       <el-result :sub-title="`共 ${exportCount} 条审计记录（UTF-8 BOM，Excel 可直接打开）`" icon="success"
                  title="CSV 已下载"/>
       <p style="font-size: 13px; color: #606266; margin-bottom: 8px">
-        归档报告完整性签名（SM3withSM2，对 CSV 全文计算）——请与 CSV 一并保存，事后校验：对同一 CSV 内容重算比对一致即未被篡改。
+        归档报告完整性签名（SM3withSM2）——请与 CSV 一并保存。
       </p>
       <div class="mono-wrap">{{ exportSign || '（签名生成失败，见服务端日志）' }}</div>
       <template #footer>

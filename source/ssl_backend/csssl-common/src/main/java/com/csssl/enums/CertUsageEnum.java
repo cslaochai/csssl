@@ -53,7 +53,7 @@ public enum CertUsageEnum {
     }
 
     /**
-     * 解析逗号分隔的用途串，未知值抛错（用于系统台账 allowed_usages 与模板 cert_usage 校验）
+     * 解析逗号分隔的用途串，未知值抛错（用于模板 cert_usage 校验）
      */
     public static java.util.List<CertUsageEnum> parseCsv(String csv) {
         java.util.List<CertUsageEnum> out = new java.util.ArrayList<>();

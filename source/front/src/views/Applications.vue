@@ -132,7 +132,7 @@
 
     <!-- 提交申请 -->
     <el-dialog v-model="submitVisible" :close-on-click-modal="false" title="提交证书申请" width="680px">
-      <el-form :model="submitForm" label-width="150px">
+      <el-form :model="submitForm" label-width="auto">
         <el-form-item label="目标公司" required>
           <el-select v-model="submitCompany" placeholder="选择公司" style="width: 100%" @change="onSubmitCompanyChange">
             <el-option
@@ -143,48 +143,41 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="申请人/公司名称" required>
-          <el-input v-model="submitForm.applicantName" placeholder="如 张三"/>
-        </el-form-item>
         <el-form-item label="申请主体" required>
           <el-radio-group v-model="submitForm.subjectType" @change="onSubjectTypeChange">
             <el-radio-button label="PERSON">人员签名证书</el-radio-button>
             <el-radio-button label="DEVICE">系统与设备证书</el-radio-button>
           </el-radio-group>
-          <div class="dn-tip">
-            人员签名只需选人（工号），系统仅作归属；系统与设备证书必须归属到具体系统，且不含外部签发系统。
-          </div>
+        </el-form-item>
+        <el-form-item :label="isPersonSubject ? '姓名' : '申请人'" required>
+          <el-input v-model="submitForm.applicantName"
+                    :placeholder="isPersonSubject ? '与 HIS 一致的员工姓名，将作为证书主体' : '提交这张申请的人'"/>
+        </el-form-item>
+        <el-form-item v-if="!isPersonSubject" label="设备/系统名称" required>
+          <el-input v-model="submitCn" placeholder="如 医保前置机 / his.yibao.local"/>
         </el-form-item>
         <el-form-item :label="isPersonSubject ? '归属系统（可选）' : '目标系统'" :required="!isPersonSubject">
-          <el-select v-model="submitForm.systemId" :placeholder="isPersonSubject ? '不做归属也可提交' : '选择证书归属的业务系统'" style="width: 100%"
-                     clearable :loading="systemLoading">
+          <el-select v-model="submitForm.systemId" :placeholder="isPersonSubject ? '不挂系统也可提交' : '选择证书归属的业务系统'" style="width: 100%"
+                     clearable :loading="systemLoading" @change="autoPickTemplate">
             <el-option v-for="s in issuableSystems" :key="s.id"
                        :label="`${s.systemName}（${systemTypeText(s.systemType)}）`" :value="s.id"/>
           </el-select>
-          <div class="dn-tip">
-            证书按系统入台账；可签发用途由该系统的「允许用途」与所选模板共同约束。
-            外部签发系统（如医保前置机，证书由国家医保统一 PKI 签发）不在签发入口出现。
-          </div>
         </el-form-item>
-        <el-form-item label="证书模板" required>
-          <el-select v-model="submitForm.templateId" placeholder="选择证书模板" style="width: 100%">
-            <el-option v-for="t in templates" :key="t.id" :label="`${t.templateName}（${t.templateCode}）`"
+        <el-form-item :label="isPersonSubject ? '工号' : '设备编号'" required>
+          <el-input v-model="submitOu"
+                    :placeholder="isPersonSubject ? '必填，与 HIS 员工编号一致，公司内唯一' : '必填，设备序列号或系统编码，公司内唯一'"/>
+        </el-form-item>
+        <el-form-item v-if="!isPersonSubject" label="访问地址（可选）">
+          <el-input v-model="submitForm.san" placeholder="域名或 IP，多个用逗号分隔"/>
+        </el-form-item>
+        <el-form-item label="证书模板">
+          <el-select v-model="submitForm.templateId" :placeholder="templateOptions.length ? '按申请主体自动匹配' : '该公司暂无匹配模板'" style="width: 100%">
+            <el-option v-for="t in templateOptions" :key="t.id" :label="`${t.templateName}（${t.templateCode}）`"
                        :value="t.id"/>
           </el-select>
-        </el-form-item>
-        <el-form-item label="主体CN" required>
-          <el-input v-model="submitCn" placeholder="如 张三 / his.yibao.local"/>
-        </el-form-item>
-        <el-form-item label="主体O" required>
-          <el-input v-model="submitO" disabled placeholder="取所选公司受控主体（自动）"/>
-          <div class="dn-tip">O 由所选公司档案受控，禁手填防冒名。</div>
-        </el-form-item>
-        <el-form-item :label="isPersonSubject ? '员工编号（OU）' : '设备/系统编号（OU）'" required>
-          <el-input v-model="submitOu"
-                    :placeholder="isPersonSubject ? '必填：与 HIS 员工编号一致，同一公司内唯一（重名人员靠它区分）' : '必填：设备序列号或系统编码，同一公司内唯一'"/>
-        </el-form-item>
-        <el-form-item label="主体别名（SAN）">
-          <el-input v-model="submitForm.san" placeholder="逗号分隔：DNS或IP"/>
+          <div v-if="!templateOptions.length" class="form-tip">
+            该公司没有{{ isPersonSubject ? '人员（CLIENT 类）' : '设备/系统（SERVER 类）' }}证书模板，请先到「证书模板」新增
+          </div>
         </el-form-item>
         <el-form-item label="公钥PEM" required>
           <el-input v-model="submitForm.publicKeyPem" :rows="5"
@@ -203,6 +196,9 @@
                 :value="u.id"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item label="证书主体">
+          <div class="dn-preview">将签发：{{ dnPreview || '（待填写）' }}</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -343,8 +339,16 @@ const submitForm = reactive({
 // 申请主体：PERSON-人员签名（选人，系统可空） DEVICE-系统与设备（必须归系统）
 const isPersonSubject = computed(() => submitForm.subjectType === 'PERSON')
 
-// 签发入口只列本平台签发的系统：外部签发（如医保前置机）证书由国家统一 PKI 签发，本平台只登记
-const issuableSystems = computed(() => (companySystems.value || []).filter(s => !s.externalIssued))
+// 模板按申请主体过滤（对齐 AD CS 模板注册 ACL / EJBCA End Entity Profile）：
+// 人员只列 CLIENT 类模板，设备/系统只列 SERVER 类；SUB_CA 模板不走 RA，不进候选。
+// 前端过滤只是少让用户选错，真正拦在服务端 CertApplicationService#checkTemplateFitsSubject。
+const templateOptions = computed(() => {
+  const want = isPersonSubject.value ? 'CLIENT' : 'SERVER'
+  return templates.value.filter(t => (t.certType || '').toUpperCase() === want)
+})
+
+// 可选目标系统：本平台签发体系内全部系统
+const issuableSystems = computed(() => companySystems.value || [])
 
 function subjectTypeText(type) {
   return {PERSON: '人员签名', DEVICE: '系统与设备', SYSTEM: '系统服务端'}[type] || '人员签名'
@@ -352,13 +356,45 @@ function subjectTypeText(type) {
 
 function onSubjectTypeChange() {
   if (isPersonSubject.value) {
-    return
-  }
-  // 切到系统与设备：若当前选中的是外部签发系统，清空后由用户重选
-  if (submitForm.systemId && !issuableSystems.value.some(s => s.id === submitForm.systemId)) {
+    // 人员证书：主体就是人，设备侧字段清掉，模板回落人员签名
+    submitCn.value = ''
+    submitForm.san = ''
+  } else if (submitForm.systemId && !issuableSystems.value.some(s => s.id === submitForm.systemId)) {
+    // 切到系统与设备：当前选中的系统不在可选范围时清空，由用户重选
     submitForm.systemId = null
   }
+  autoPickTemplate()
 }
+
+// 厂商口径：模板是签发策略，按「申请主体 + 系统归属」自动匹配，用户不必懂；
+// 但候选只在当前主体允许的模板里挑，跨类别模板不会出现。
+function autoPickTemplate() {
+  const pool = templateOptions.value
+  if (!pool.length) {
+    submitForm.templateId = null
+    return
+  }
+  if (isPersonSubject.value) {
+    const person = pool.find(t => (t.certUsage || '') === 'PERSON_SIGN') || pool[0]
+    submitForm.templateId = person.id
+    return
+  }
+  // 设备证书：医保侧设备（前置机/结算/平台）用医保设备模板，院内服务器用服务端通信模板
+  const sys = companySystems.value.find(s => s.id === submitForm.systemId)
+  const medins = /医保|YB_|INSURANCE|PREPOSITORY|SETTLEMENT/.test(
+      `${sys?.systemType || ''} ${sys?.systemCode || ''} ${sys?.systemName || ''}`)
+  const picked = pool.find(t => (t.templateCode || '') === (medins ? 'MEDINS_DEVICE' : 'SERVER_COMM')) || pool[0]
+  submitForm.templateId = picked.id
+}
+
+// 证书主体预览：用户只看业务字段，DN 由系统按公司主体拼
+const dnPreview = computed(() => {
+  const cn = isPersonSubject.value ? submitForm.applicantName.trim() : submitCn.value.trim()
+  const ou = submitOu.value.trim()
+  const o = submitO.value.trim()
+  if (!cn && !ou && !o) return ''
+  return [cn ? `CN=${cn}` : '', o ? `O=${o}` : '', ou ? `OU=${ou}` : ''].filter(Boolean).join(', ')
+})
 
 // 所选公司下的业务系统（申请单必须归属到具体系统，证书才落得到台账）
 const companySystems = ref([])
@@ -386,11 +422,12 @@ async function loadCompanySystems(uscc) {
   try {
     const res = await listSystems(uscc)
     companySystems.value = res.data || []
-    // 只有一个本平台签发系统时自动带出（外部签发系统只登记，不参与签发）
-    const issuable = companySystems.value.filter(s => !s.externalIssued)
+    // 只有一个系统时自动带出
+    const issuable = companySystems.value
     if (issuable.length === 1) {
       submitForm.systemId = issuable[0].id
     }
+    autoPickTemplate()
   } catch (e) {
     companySystems.value = []
   } finally {
@@ -494,6 +531,7 @@ function openSubmit() {
   submitAssignee.value = null
   assigneeOptions.value = []
   submitVisible.value = true
+  autoPickTemplate()
   loadCompanySystems(submitCompany.value)
   listFlowCandidates(FLOW_CODE).then(res => {
     assigneeOptions.value = res.data || []
@@ -501,7 +539,8 @@ function openSubmit() {
 }
 
 async function onSubmit() {
-  const cn = submitCn.value.trim()
+  // 人员证书的主体就是「姓名」，设备证书的主体是「设备/系统名称」，用户不直接填 DN
+  const cn = isPersonSubject.value ? submitForm.applicantName.trim() : submitCn.value.trim()
   const o = submitO.value.trim()
   const ou = submitOu.value.trim()
   if (!submitCompany.value) {
@@ -509,15 +548,21 @@ async function onSubmit() {
     return
   }
   if (!isPersonSubject.value && !submitForm.systemId) {
-    ElMessage.warning('系统与设备证书必须选择目标业务系统（外部签发系统不在签发入口）')
+    ElMessage.warning('请选择目标业务系统')
     return
   }
   if (!cn || !o) {
-    ElMessage.warning('请填写主体CN（主体O 取所选公司受控主体）')
+    ElMessage.warning(isPersonSubject.value ? '请填写姓名' : '请填写设备/系统名称')
     return
   }
   if (!ou) {
-    ElMessage.warning('请填写员工编号（OU）：同一公司内唯一，重名人员靠它区分')
+    ElMessage.warning(isPersonSubject.value ? '请填写工号，公司内唯一' : '请填写设备编号，公司内唯一')
+    return
+  }
+  if (!submitForm.templateId) {
+    ElMessage.warning(isPersonSubject.value
+        ? '该公司没有人员（CLIENT 类）证书模板，请先到「证书模板」新增'
+        : '该公司没有设备/系统（SERVER 类）证书模板，请先到「证书模板」新增')
     return
   }
   submitForm.subjectDn = `CN=${cn},OU=${ou},O=${o}`
@@ -526,7 +571,7 @@ async function onSubmit() {
     return
   }
   if (!submitAssignee.value) {
-    ElMessage.warning('请选择审批人（候选范围由流程节点配置决定）')
+    ElMessage.warning('请选择审批人')
     return
   }
   submitting.value = true
@@ -680,10 +725,22 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.dn-tip {
+.form-tip {
+  margin-top: 4px;
   font-size: 12px;
-  color: #909399;
+  line-height: 1.5;
+  color: #e6a23c;
+}
+
+.dn-preview {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  color: #606266;
+  background: #f5f7fa;
+  border-radius: 4px;
+  padding: 6px 10px;
   line-height: 1.6;
+  word-break: break-all;
 }
 
 .pem-block {

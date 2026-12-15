@@ -51,8 +51,4 @@ public class CertPageQueryDTODTO extends PageParam {
      */
     private String certUsage;
 
-    /**
-     * 证书来源过滤：ISSUED-本院签发 IMPORTED-外部导入（外部 CA 签发、仅登记台账）
-     */
-    private String certSource;
 }

@@ -839,7 +839,7 @@ public class CompanyOpTicketService {
     private void checkReviewerDiff(CompanyOpTicket ticket, LoginUser loginUser) {
         Long reviewerId = loginUser == null ? null : loginUser.getUserId();
         if (reviewerId != null && reviewerId.equals(ticket.getRequestedByUserId())) {
-            throw new SecurityException("违反分权制衡：审批人不得与变更单发起人为同一人（GM/T 0034 §10.1g）");
+            throw new SecurityException("违反分权制衡：审批人不得与变更单发起人为同一人");
         }
     }
 

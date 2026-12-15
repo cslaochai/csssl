@@ -114,7 +114,6 @@
             <el-select v-model="assigneeValues" multiple size="small" style="width:100%" placeholder="选择角色" :disabled="!canEdit">
               <el-option v-for="r in rolePalette" :key="r.code" :label="r.name" :value="r.code" />
             </el-select>
-            <div class="form-hint">角色下所有启用用户都可办理，人员变动自动生效</div>
           </div>
           <div v-if="selectedNode.data.nodeType === 1 && assigneeType === 'user'" class="form-row">
             <label>固定人员</label>
@@ -126,7 +125,6 @@
                 :value="u.username"
               />
             </el-select>
-            <div class="form-hint">流程固定由所选人员办理，人员停用后发布会被拦截</div>
           </div>
           <div class="form-row">
             <label>签核方式</label>
@@ -138,21 +136,6 @@
             </el-select>
           </div>
           <el-button v-if="canEdit" size="small" type="danger" text @click="deleteSelectedNode">删除此节点</el-button>
-        </template>
-        <template v-else>
-          <div class="panel-title">操作提示</div>
-          <ul v-if="canEdit" class="tips">
-            <li>左侧节点拖到画布即可创建</li>
-            <li>直接拖动节点可调整位置</li>
-            <li>从节点右侧圆点拖到下一节点左侧圆点建立流转</li>
-            <li>点击节点在右侧改名称/权限/签核方式</li>
-            <li>点击连线可改名称或删除</li>
-          </ul>
-          <ul v-else class="tips">
-            <li>当前为只读巡检，可查看节点、角色与流转配置</li>
-            <li>点击节点查看办理人、签核方式</li>
-            <li>编排与发布需由安全管理员操作</li>
-          </ul>
         </template>
       </div>
     </div>
@@ -732,7 +715,4 @@ async function publish() {
   color: #64748b;
   margin-bottom: 4px;
 }
-.form-hint { font-size: 11px; color: #94a3b8; margin-top: 2px }
-.tips { font-size: 12px; color: #64748b; line-height: 1.9; padding-left: 18px }
-.tips code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px }
 </style>

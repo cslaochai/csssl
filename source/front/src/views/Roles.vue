@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- 查询卡：角色档案由 GM/T 0034 固化，本页只做档案维护与权限授权 -->
+    <!-- 查询卡：本页只做角色档案维护与权限授权 -->
     <el-card ref="queryCardRef" class="query-card" shadow="never">
       <div class="query-wrap">
         <el-form :model="query" inline>
@@ -19,9 +19,7 @@
           </el-form-item>
         </el-form>
         <div class="query-actions">
-          <el-tooltip content="六类角色由 GM/T 0034 分权职责固化：编码不可改、角色不可增删" placement="top">
-            <el-tag effect="plain" type="info">六类法定角色</el-tag>
-          </el-tooltip>
+          <el-tag effect="plain" type="info">六类法定角色</el-tag>
         </div>
       </div>
     </el-card>
@@ -78,7 +76,6 @@
       <el-form :model="editForm" label-width="90px">
         <el-form-item label="角色编码">
           <el-input v-model="editForm.roleCode" disabled/>
-          <div class="form-hint">编码由 GM/T 0034 分权职责固化，不可修改；角色不可增删。</div>
         </el-form-item>
         <el-form-item label="角色名称" required>
           <el-input v-model="editForm.roleName" maxlength="64" placeholder="页面展示名称" show-word-limit/>
@@ -88,7 +85,7 @@
               v-model="editForm.roleDesc"
               :rows="3"
               maxlength="500"
-              placeholder="对应 GM/T 0034 的分权职责"
+              placeholder="角色职责说明"
               show-word-limit
               type="textarea"
           />
@@ -421,13 +418,6 @@ onMounted(load)
 :deep(.el-descriptions__label) {
   white-space: nowrap;
   width: 92px;
-}
-
-.form-hint {
-  font-size: 12px;
-  color: #909399;
-  line-height: 1.6;
-  margin-top: 4px;
 }
 
 .perm-summary {

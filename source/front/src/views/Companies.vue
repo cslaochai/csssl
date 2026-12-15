@@ -176,14 +176,6 @@
 
     <!-- 其他变更（暂停/恢复/关闭/重置接入密钥） -->
     <el-dialog v-model="opVisible" :close-on-click-modal="false" :title="opTitle" width="560px">
-      <el-alert v-if="opType === 'CLOSE'" :closable="false" class="dialog-tip" show-icon
-                title="关闭后该公司停签发、停 CRL 发布、接入密钥鉴权被拒；根CA密钥与历史证书保留，可再走「申请恢复」回到启用。"
-                type="error"/>
-      <el-alert v-else-if="opType === 'RESUME'" :closable="false" class="dialog-tip" show-icon
-                title="批准执行后该公司根CA重新可签发并进入 CRL 发布，原接入密钥（App ID）同时恢复可用。"
-                type="warning"/>
-      <el-alert v-else :closable="false" class="dialog-tip" show-icon
-                title="提交后需公司审批员批准才执行。" type="info"/>
       <el-descriptions :column="2" border class="op-desc">
         <el-descriptions-item label="目标公司" :span="2">{{ opTarget?.companyName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ opTarget?.uscc || '-' }}</span>
@@ -250,7 +242,7 @@
             <el-table-column label="系统名称" min-width="200">
               <template #default="{ row }">
                 <div>{{ row.systemName }}</div>
-                <div class="cell-sub">{{ row.systemCode || '—' }}</div>
+                <div v-if="row.systemCode" class="cell-sub">{{ row.systemCode }}</div>
               </template>
             </el-table-column>
             <el-table-column label="类型" width="120">
@@ -258,39 +250,22 @@
                 <el-tag size="small" :type="SYSTEM_TYPE_TAG[row.systemType] || 'info'">{{ systemTypeText(row.systemType) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="签发方式" width="110">
+            <el-table-column label="部署 / 对接" min-width="200" show-overflow-tooltip>
               <template #default="{ row }">
-                <el-tag v-if="row.externalIssued" size="small" type="warning">外部签发</el-tag>
-                <el-tag v-else size="small" type="success">本平台签发</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="可签发用途" min-width="200">
-              <template #default="{ row }">
-                <el-tag v-for="u in usageList(row.allowedUsages)" :key="u" class="usage-tag" size="small" type="info">
-                  {{ usageText(u) }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="有效证书" width="90" align="center">
-              <template #default="{ row }">{{ row.certCount ?? 0 }}</template>
-            </el-table-column>
-            <el-table-column label="部署 / 对接" min-width="180" show-overflow-tooltip>
-              <template #default="{ row }">
-                <div>{{ deployText(row) }}</div>
+                <div v-if="deployText(row)">{{ deployText(row) }}</div>
                 <div v-if="row.counterparty" class="cell-sub">对接：{{ row.counterparty }}</div>
               </template>
             </el-table-column>
-            <el-table-column class-name="cell-mono" label="接入ID（App ID）" min-width="240" show-overflow-tooltip>
+            <el-table-column class-name="cell-mono" label="接入凭证" min-width="240" show-overflow-tooltip>
               <template #default="{ row }">
                 <template v-if="row.appId">
                   <span>{{ row.appId }}</span>
                   <el-button link size="small" type="primary" @click="onCopy(row.appId)">复制</el-button>
                 </template>
-                <span v-else class="cell-sub">未登记凭证</span>
               </template>
             </el-table-column>
             <el-table-column label="最近调用" width="150">
-              <template #default="{ row }">{{ row.lastUsedAt || '—' }}</template>
+              <template #default="{ row }">{{ row.lastUsedAt }}</template>
             </el-table-column>
             <el-table-column align="right" fixed="right" label="操作" width="90">
               <template #default="{ row }">
@@ -306,8 +281,6 @@
 
     <!-- 申请重建二级CA（从公司详情发起：已锁定公司，只填事由；5 名保管人 3-of-5 投票在待办里做） -->
     <el-dialog v-model="rebuildVisible" title="申请重建二级CA" width="560px">
-      <el-alert type="warning" :closable="false" style="margin-bottom: 12px"
-                title="重建将用根私钥重新签发本公司二级CA（SUB_CA），需 5 名密钥保管人中 3 人同意；同意时各保管人须在待办里提交本人份额。"/>
       <el-form label-width="90px">
         <el-form-item label="所属公司">
           <el-input :model-value="detail?.companyName" disabled/>
@@ -324,9 +297,6 @@
 
     <!-- 重新指派密钥保管人（发起变更单：原 5 名保管人投票 >3 同意后执行，不直接绑定） -->
     <el-dialog v-model="reassignVisible" :close-on-click-modal="false" title="重新指派密钥保管人" width="680px">
-      <el-alert :closable="false" class="dialog-tip" show-icon
-                title="提交后由该公司原 5 名密钥保管人在「公司变更审批」页逐人投票，同意数超过 3（≥4）自动执行重绑；发起人本人不可作为新保管人。"
-                type="warning"/>
       <el-descriptions :column="2" border class="op-desc">
         <el-descriptions-item label="目标公司" :span="2">{{ reassignTarget?.companyName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ reassignTarget?.uscc || '-' }}</span>
@@ -391,7 +361,6 @@
                :title="`系统接入：${clientsTarget?.companyName || ''}`" width="940px">
       <div class="clients-toolbar">
         <el-button v-perm="'apiclient:manage'" type="primary" @click="openCreateSystem">新增系统</el-button>
-        <span class="clients-tip">公司下每个系统一套独立共享密钥与专属二级 CA；系统名即证书主体 O，公司内不重名。</span>
       </div>
       <el-table v-loading="clientsLoading" :data="systemRows" stripe style="width: 100%">
         <el-table-column label="系统名称" min-width="180">
@@ -441,7 +410,6 @@
       <el-form :model="systemForm" label-width="110px">
         <el-form-item label="系统名称" required>
           <el-input v-model="systemForm.systemName" maxlength="64" placeholder="如 影像系统 PACS、医保前置机"/>
-          <div class="cell-sub">系统名作为证书域标识与接入凭证名称，公司内唯一，最长 64 字符。</div>
         </el-form-item>
         <el-form-item label="系统编码">
           <el-input v-model="systemForm.systemCode" maxlength="64" placeholder="可选，如 HIS / PACS / YB_PREPO；留空自动生成"/>
@@ -450,20 +418,6 @@
           <el-select v-model="systemForm.systemType" style="width: 100%">
             <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
           </el-select>
-        </el-form-item>
-        <el-form-item label="可签发用途">
-          <el-select v-model="systemForm.allowedUsages" multiple style="width: 100%"
-                     placeholder="该系统需要哪几类证书">
-            <el-option v-for="u in CERT_USAGES" :key="u.value" :label="u.label" :value="u.value"/>
-          </el-select>
-          <div class="cell-sub">人员签名=医生签病历/处方；设备通信=前置机、自助机等设备证书；服务端TLS=对外 HTTPS。</div>
-        </el-form-item>
-        <el-form-item label="签发方式">
-          <el-radio-group v-model="systemForm.externalIssued">
-            <el-radio :value="0">本平台签发</el-radio>
-            <el-radio :value="1">外部 CA 签发（只登记）</el-radio>
-          </el-radio-group>
-          <div class="cell-sub">外部签发如医保前置机：证书由国家医保统一 PKI 签发，本平台只登记台账、做到期提醒，不代签。</div>
         </el-form-item>
         <el-form-item label="部署方式">
           <el-radio-group v-model="systemForm.deployMode">
@@ -492,7 +446,7 @@
       </template>
     </el-dialog>
 
-    <!-- 系统设置：调整类型、可签发用途、部署信息与启停 -->
+    <!-- 系统设置：调整类型、部署信息与启停 -->
     <el-dialog v-model="systemEditVisible" :close-on-click-modal="false" title="系统设置" width="560px">
       <el-form :model="systemEditForm" label-width="110px">
         <el-form-item label="系统名称">
@@ -501,18 +455,6 @@
         <el-form-item label="类型">
           <el-select v-model="systemEditForm.systemType" style="width: 100%">
             <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="签发方式">
-          <el-radio-group v-model="systemEditForm.externalIssued">
-            <el-radio :value="0">本平台签发</el-radio>
-            <el-radio :value="1">外部 CA 签发（只登记）</el-radio>
-          </el-radio-group>
-          <div class="dn-tip">外部签发（如医保前置机证书由国家医保统一 PKI 签发）只做台账与到期提醒，本平台不代签。</div>
-        </el-form-item>
-        <el-form-item label="可签发用途">
-          <el-select v-model="systemEditForm.allowedUsages" multiple style="width: 100%">
-            <el-option v-for="u in CERT_USAGES" :key="u.value" :label="u.label" :value="u.value"/>
           </el-select>
         </el-form-item>
         <el-form-item label="部署方式">
@@ -552,7 +494,6 @@
         <el-form-item label="SM2 公钥">
           <el-input v-model="clientForm.signPublicKey" :rows="3" type="textarea"
                     placeholder="可选；130 字符 hex、04 前缀，留空则该凭证先用共享口令"/>
-          <div class="cell-sub">调用方本地生成密钥对后只交公钥；填了即走非对称验签，登记返回的口令只作过渡备用。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -572,10 +513,6 @@
         <el-form-item label="SM2 公钥" required>
           <el-input v-model="keyForm.signPublicKey" :rows="3" type="textarea"
                     placeholder="130 字符 hex、04 前缀，如 04a1b2……"/>
-          <div class="cell-sub">
-            调用方本地生成密钥对，只把公钥提交进来（CaRequestSigner.publicKeyOf(私钥) 即得）；
-            换绑立即生效、旧密钥作废，CA 之后只验签、无法伪造请求。
-          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -684,11 +621,6 @@ const SYSTEM_TYPES = [
   {value: 'DEVICE', label: '设备/终端'},
   {value: 'OTHER', label: '其他'}
 ]
-const CERT_USAGES = [
-  {value: 'PERSON_SIGN', label: '人员签名'},
-  {value: 'DEVICE_COMM', label: '设备通信'},
-  {value: 'SERVER_TLS', label: '服务端TLS'}
-]
 const SYSTEM_TYPE_TAG = {
   HIS: 'primary',
   INSURANCE: 'success',
@@ -703,31 +635,22 @@ const systemEditVisible = ref(false)
 const systemSubmitting = ref(false)
 const systemForm = reactive({
   systemName: '', systemCode: '', systemType: 'OTHER',
-  allowedUsages: ['PERSON_SIGN', 'DEVICE_COMM', 'SERVER_TLS'],
-  deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0,
+  deployMode: '', deployLocation: '', counterparty: '',
   ipAllowlist: '', description: ''
 })
 const systemEditForm = reactive({
-  id: null, systemName: '', systemType: 'OTHER', allowedUsages: [],
-  deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0, status: 1
+  id: null, systemName: '', systemType: 'OTHER',
+  deployMode: '', deployLocation: '', counterparty: '', status: 1
 })
 
 function systemTypeText(type) {
   return (SYSTEM_TYPES.find(t => t.value === type) || SYSTEM_TYPES[SYSTEM_TYPES.length - 1]).label
 }
 
-function usageList(csv) {
-  return String(csv || '').split(',').map(s => s.trim()).filter(Boolean)
-}
-
-function usageText(code) {
-  return (CERT_USAGES.find(u => u.value === code) || {label: code}).label
-}
-
 function deployText(row) {
   const mode = row.deployMode === 'CLOUD' ? '云上' : (row.deployMode === 'LOCAL' ? '本地' : '')
   const parts = [mode, row.deployLocation].filter(Boolean)
-  return parts.length ? parts.join(' · ') : '—'
+  return parts.join(' · ')
 }
 
 // 系统为行、凭证为列：一个系统多套凭证时各占一行；尚无凭证的系统也要出现在列表里
@@ -880,7 +803,7 @@ async function onSubmitReassign() {
       reason,
       newHolders: reassignHolders.value
     })
-    ElMessage.success('重新指派保管人变更单已提交，待原 5 名保管人在「公司变更审批」页投票（>3 同意后执行）')
+    ElMessage.success('重新指派保管人变更单已提交，待原 5 名保管人投票')
     reassignVisible.value = false
     await afterSubmit()
   } finally {
@@ -983,8 +906,7 @@ async function loadSystems() {
 function openCreateSystem() {
   Object.assign(systemForm, {
     systemName: '', systemCode: '', systemType: 'OTHER',
-    allowedUsages: ['PERSON_SIGN', 'DEVICE_COMM', 'SERVER_TLS'],
-    deployMode: '', deployLocation: '', counterparty: '', externalIssued: 0,
+    deployMode: '', deployLocation: '', counterparty: '',
     ipAllowlist: '', description: ''
   })
   systemCreateVisible.value = true
@@ -995,31 +917,23 @@ function openEditSystem(row) {
     id: row.systemId || row.id,
     systemName: row.systemName,
     systemType: row.systemType || 'OTHER',
-    allowedUsages: usageList(row.allowedUsages),
     deployMode: row.deployMode || '',
     deployLocation: row.deployLocation || '',
     counterparty: row.counterparty || '',
-    externalIssued: row.externalIssued ? 1 : 0,
     status: row.status === 0 ? 0 : 1
   })
   systemEditVisible.value = true
 }
 
 async function onUpdateSystem() {
-  if (!systemEditForm.allowedUsages.length) {
-    ElMessage.warning('至少保留一类可签发用途')
-    return
-  }
   systemSubmitting.value = true
   try {
     await updateSystem({
       id: systemEditForm.id,
       systemType: systemEditForm.systemType,
-      allowedUsages: systemEditForm.allowedUsages,
       deployMode: systemEditForm.deployMode || '',
       deployLocation: systemEditForm.deployLocation.trim(),
       counterparty: systemEditForm.counterparty.trim(),
-      externalIssued: systemEditForm.externalIssued ? 1 : 0,
       status: systemEditForm.status
     })
     systemEditVisible.value = false
@@ -1048,11 +962,9 @@ async function onCreateSystem() {
       systemName: name,
       systemCode: systemForm.systemCode.trim() || null,
       systemType: systemForm.systemType,
-      allowedUsages: systemForm.allowedUsages.join(','),
       deployMode: systemForm.deployMode || '',
       deployLocation: systemForm.deployLocation.trim(),
       counterparty: systemForm.counterparty.trim(),
-      externalIssued: systemForm.externalIssued ? 1 : 0,
       description: systemForm.description.trim() || null
     })
     await loadSystems()
@@ -1127,7 +1039,7 @@ function openRebindKey(row) {
 async function onRebindKey() {
   const key = keyForm.signPublicKey.trim().toLowerCase()
   if (!/^04[0-9a-f]{128}$/.test(key)) {
-    ElMessage.warning('公钥应为 130 字符 hex、04 前缀（由 CaRequestSigner.publicKeyOf(私钥) 导出）')
+    ElMessage.warning('公钥应为 130 字符 hex、04 前缀')
     return
   }
   keyBindSubmitting.value = true
@@ -1238,7 +1150,7 @@ function openOp(type, row) {
 async function onSubmitOp() {
   const reason = opReason.value.trim()
   if (!opAssignee.value) {
-    ElMessage.warning('请选择审批人（候选范围由流程节点配置决定）')
+    ElMessage.warning('请选择审批人')
     return
   }
   if (!reason) {
@@ -1293,14 +1205,6 @@ async function loadSimpleUsers(companyUscc) {
   color: #1e293b;
 }
 
-.usage-tag {
-  margin: 0 4px 2px 0;
-}
-
-.dialog-tip {
-  margin-bottom: 14px;
-}
-
 .op-desc {
   margin-bottom: 12px;
 }
@@ -1309,27 +1213,10 @@ async function loadSimpleUsers(companyUscc) {
   margin-top: 12px;
 }
 
-.form-tip {
-  font-size: 12px;
-  line-height: 1.5;
-  color: #8a94a6;
-  margin-top: 6px;
-}
-
-.form-tip-alert {
-  margin-top: 8px;
-}
-
 .clients-toolbar {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-}
-
-.clients-tip {
-  font-size: 12px;
-  color: #909399;
-  line-height: 1.5;
 }
 </style>

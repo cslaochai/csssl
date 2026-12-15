@@ -409,11 +409,11 @@ export function rebindApiClientKey(id, signPublicKey) {
 export function listSystems(companyUscc) {
   return request.post('/admin/systems/list', {companyUscc})
 }
-/** 新增系统：{companyUscc, systemName, systemCode?, systemType?, allowedUsages?, deployMode?, deployLocation?, counterparty?, description?} */
+/** 新增系统：{companyUscc, systemName, systemCode?, systemType?, deployMode?, deployLocation?, counterparty?, description?} */
 export function createSystem(data) {
   return request.post('/admin/systems/create', data)
 }
-/** 更新系统档案：{id, systemType?, allowedUsages?[], deployMode?, deployLocation?, counterparty?, status?, description?} */
+/** 更新系统档案：{id, systemType?, deployMode?, deployLocation?, counterparty?, status?, description?} */
 export function updateSystem(data) {
   return request.post('/admin/systems/update', data)
 }

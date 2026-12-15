@@ -223,7 +223,12 @@ public class CertOpTicketService {
         requireCompanyMatch(cert.getCompanyUscc(), effCompany);
         if ("ROOT".equals(cert.getCertType())
                 || (opType == CertOpTypeEnum.REKEY && "SUB_CA".equals(cert.getCertType()))) {
-            throw new IllegalArgumentException("根CA/二级CA不走操作单流程（CA 密钥处置属系统维护，不在本流程内）");
+            throw new IllegalArgumentException("根CA/二级CA不走操作单流程");
+        }
+        // 外部 CA 签发的证书只入台账：生命周期由签发方决定，本院不代吊销/代更新
+        if ("IMPORTED".equals(cert.getCertSource())) {
+            throw new IllegalArgumentException("该证书由外部 CA 签发（仅登记台账），不支持在本平台发起"
+                    + opType.getLabel() + "，请到签发方办理");
         }
         checkStatusForOp(cert, opType);
         Long pending = ticketMapper.selectCount(new LambdaQueryWrapper<CaCertOpTicket>()
@@ -560,7 +565,7 @@ public class CertOpTicketService {
     private void checkReviewerDiff(CaCertOpTicket ticket, LoginUser loginUser) {
         Long reviewerId = loginUser == null ? null : loginUser.getUserId();
         if (reviewerId != null && reviewerId.equals(ticket.getRequestedByUserId())) {
-            throw new SecurityException("违反分权制衡：审批人不得与操作单发起人为同一人（GM/T 0034 §10.1g）");
+            throw new SecurityException("违反分权制衡：审批人不得与操作单发起人为同一人");
         }
     }
 

@@ -63,7 +63,6 @@ public final class PermissionCatalog {
     public static final String CERT_RENEW = "cert:renew";
     public static final String CERT_REKEY = "cert:rekey";
     public static final String CERT_DOWNLOAD = "cert:download";
-    public static final String CERT_IMPORT = "cert:import";
     public static final String CERT_OP_APPROVE = "cert:op:approve";
     public static final String CRL_DOWNLOAD = "crl:download";
 
@@ -144,7 +143,6 @@ public final class PermissionCatalog {
         action("证书业务", CERT_RENEW, "证书更新", "原证吊销 + 同公钥重签");
         action("证书业务", CERT_REKEY, "密钥更新", "新密钥对重签，原证吊销");
         action("证书业务", CERT_DOWNLOAD, "下载证书", "公钥证书 PEM");
-        action("证书业务", CERT_IMPORT, "登记外部证书", "外部CA签发的证书只入台账与到期提醒（如医保前置机证书由国家医保统一PKI签发），本平台不代签、不代吊销");
         action("证书业务", CERT_OP_APPROVE, "审批证书操作单", "吊销/挂起/解除挂起双人复核：批准即执行进 CRL，不得与发起人同一人");
         action("证书业务", CRL_DOWNLOAD, "下载CRL", "全量/增量吊销列表发布");
 

@@ -103,7 +103,6 @@
                 :value="r.roleCode"
             />
           </el-select>
-          <div class="company-tip">角色由角色配置页维护：停用角色不可分配，名称/职责以角色配置为准</div>
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用"
@@ -262,7 +261,7 @@ async function onSave() {
     return
   }
   if (!editing.value && !form.password.trim()) {
-    ElMessage.warning('请填写初始口令（线下告知使用人后妥善保管）')
+    ElMessage.warning('请填写初始口令')
     return
   }
   if (form.password.trim() && !validPassword(form.password.trim())) {
@@ -319,11 +318,3 @@ onMounted(async () => {
   load()
 })
 </script>
-
-<style scoped>
-.company-tip {
-  font-size: 12px;
-  color: #909399;
-  line-height: 1.6;
-}
-</style>

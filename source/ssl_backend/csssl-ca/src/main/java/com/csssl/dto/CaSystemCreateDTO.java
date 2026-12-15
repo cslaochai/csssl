@@ -29,11 +29,6 @@ public class CaSystemCreateDTO {
     private String systemType;
 
     /**
-     * 允许的证书用途（逗号分隔）；为空时取全量三类
-     */
-    private String allowedUsages;
-
-    /**
      * 部署方式：LOCAL / CLOUD
      */
     private String deployMode;
@@ -47,11 +42,6 @@ public class CaSystemCreateDTO {
      * 对接方
      */
     private String counterparty;
-
-    /**
-     * 是否由外部 CA 签发：1-外部签发（只登记台账，不由本平台签发） 0-本平台签发（默认）
-     */
-    private Integer externalIssued;
 
     private String description;
 }

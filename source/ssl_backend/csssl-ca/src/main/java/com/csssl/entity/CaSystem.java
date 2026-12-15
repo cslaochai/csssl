@@ -46,11 +46,6 @@ public class CaSystem extends AuditColumns {
     private String systemType;
 
     /**
-     * 允许的证书用途（逗号分隔）：PERSON_SIGN / DEVICE_COMM / SERVER_TLS
-     */
-    private String allowedUsages;
-
-    /**
      * 部署方式：LOCAL-本地 CLOUD-云上
      */
     private String deployMode;
@@ -64,12 +59,6 @@ public class CaSystem extends AuditColumns {
      * 对接方（如 国家医疗保障信息平台）
      */
     private String counterparty;
-
-    /**
-     * 证书是否由外部 CA 签发：1-外部签发（如医保前置机证书由国家医保统一 PKI 签发，
-     * 本平台只登记台账与到期提醒，不得用本域 SUB_CA 签发） 0-本平台签发
-     */
-    private Integer externalIssued;
 
     /**
      * 1-启用 0-停用

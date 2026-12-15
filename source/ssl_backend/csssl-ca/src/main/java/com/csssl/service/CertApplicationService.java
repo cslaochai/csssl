@@ -331,14 +331,14 @@ public class CertApplicationService {
         }
         String publicKeyPem = body.getPublicKeyPem();
         if (publicKeyPem == null || publicKeyPem.isBlank()) {
-            throw new IllegalArgumentException("公钥PEM不能为空（申请方自持私钥，仅提交公钥；私钥不出服务器更合规）");
+            throw new IllegalArgumentException("公钥PEM不能为空");
         }
         // 主体DN 受控校验（O 受公司管控）+ 强制 OU=员工编号；同公司内员工编号不得重复
         String employeeNo = checkSubjectDnCompany(subjectDn, company);
         ensureEmployeeNoUnique(company, employeeNo);
         String subjectType = resolveSubjectType(tpl, body);
         CaSystem system = resolveSystem(body, company, subjectType);
-        String certUsage = resolveUsage(tpl, system, subjectType);
+        String certUsage = resolveUsage(tpl, subjectType);
 
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
@@ -380,14 +380,14 @@ public class CertApplicationService {
         }
         String publicKeyPem = body.getPublicKeyPem();
         if (publicKeyPem == null || publicKeyPem.isBlank()) {
-            throw new IllegalArgumentException("公钥PEM不能为空（申请方自持私钥，仅提交公钥；私钥不出服务器更合规）");
+            throw new IllegalArgumentException("公钥PEM不能为空");
         }
         // 主体DN 受控校验（O 受公司管控）+ 强制 OU=员工编号；同公司内员工编号不得重复
         String employeeNo = checkSubjectDnCompany(subjectDn, company);
         ensureEmployeeNoUnique(company, employeeNo);
         String subjectType = resolveSubjectType(tpl, body);
         CaSystem system = resolveSystem(body, company, subjectType);
-        String certUsage = resolveUsage(tpl, system, subjectType);
+        String certUsage = resolveUsage(tpl, subjectType);
 
         CertApplication app = new CertApplication();
         app.setCompanyUscc(company);
@@ -534,7 +534,7 @@ public class CertApplicationService {
         if (app.getSystemId() != null) {
             CaSystem system = caSystemService.requireById(app.getCompanyUscc(), app.getSystemId());
             app.setSystemName(system.getSystemName());
-            app.setCertUsage(resolveUsage(tpl, system, app.getSubjectType()));
+            app.setCertUsage(resolveUsage(tpl, app.getSubjectType()));
         } else if (app.getCertUsage() == null) {
             app.setCertUsage(tpl.getCertUsage());
         }
@@ -626,10 +626,6 @@ public class CertApplicationService {
                 ? caSystemService.requireById(effCompany, app.getSystemId())
                 : caSystemService.requireByName(effCompany,
                 app.getSystemName() != null ? app.getSystemName() : caSystemService.firstSystemName(effCompany));
-        // 外部签发系统（如医保前置机）只登记台账：即便历史单，也不允许用本域 SUB_CA 代签
-        if (!com.csssl.enums.CertUsageEnum.PERSON_SIGN.getCode().equals(app.getCertUsage())) {
-            caSystemService.requireIssuable(system);
-        }
         CertVO vo = certService.issueWithPublicKey(effCompany, system.getSystemName(), system.getId(),
                 app.getCertUsage(), req, policy, actor, ip);
 
@@ -821,7 +817,7 @@ public class CertApplicationService {
     private void checkReviewerDiff(CertApplication app, LoginUser loginUser) {
         Long reviewerId = loginUser == null ? null : loginUser.getUserId();
         if (reviewerId != null && reviewerId.equals(app.getAppliedByUserId())) {
-            throw new SecurityException("违反分权制衡：审核人不得与申请提交人为同一人（GM/T 0034 §10.1g）");
+            throw new SecurityException("违反分权制衡：审核人不得与申请提交人为同一人");
         }
     }
 
@@ -915,6 +911,7 @@ public class CertApplicationService {
     /**
      * 解析申请主体类型（对齐 EJBCA End Entity 类型 PERSON / DEVICE / SYSTEM）。
      * 前端显式传值优先；不传时按模板证书类型推断：CLIENT→人员，SERVER→设备/服务端。
+     * 解析出的主体必须与模板类别一致，不一致直接拒绝（模板 ↔ 主体强绑定）。
      */
     private String resolveSubjectType(CertTemplate tpl, ApplicationSubmitDTO body) {
         String raw = body.getSubjectType();
@@ -923,9 +920,31 @@ public class CertApplicationService {
             if (!"PERSON".equals(type) && !"DEVICE".equals(type) && !"SYSTEM".equals(type)) {
                 throw new IllegalArgumentException("申请主体类型只支持 PERSON / DEVICE / SYSTEM");
             }
+            checkTemplateFitsSubject(tpl, type);
             return type;
         }
-        return "CLIENT".equalsIgnoreCase(tpl.getCertType()) ? "PERSON" : "DEVICE";
+        String inferred = "CLIENT".equalsIgnoreCase(tpl.getCertType()) ? "PERSON" : "DEVICE";
+        checkTemplateFitsSubject(tpl, inferred);
+        return inferred;
+    }
+
+    /**
+     * 模板 ↔ 申请主体强绑定（对齐 AD CS 模板注册 ACL 与 EJBCA End Entity Profile）：人员只能选 CLIENT 类模板，
+     * 设备/系统只能选 SERVER 类模板。模板的 cert_type 本身就是「适用主体」的表达（CLIENT=人、SERVER=设备），
+     * 故不再另设"适用主体"字段，避免同一语义两处存储。
+     */
+    private void checkTemplateFitsSubject(CertTemplate tpl, String subjectType) {
+        String certType = tpl.getCertType() == null ? "" : tpl.getCertType().toUpperCase();
+        String expect = "PERSON".equals(subjectType) ? "CLIENT" : "SERVER";
+        if (expect.equals(certType)) {
+            return;
+        }
+        String subjectLabel = "PERSON".equals(subjectType) ? "人员" : "设备/系统";
+        String tplLabel = tpl.getTemplateName() == null ? String.valueOf(tpl.getTemplateCode()) : tpl.getTemplateName();
+        throw new IllegalArgumentException("模板「" + tplLabel + "」是 "
+                + (certType.isEmpty() ? "未设置证书类型" : certType + " 类证书")
+                + "，不能用于" + subjectLabel + "申请；" + subjectLabel + "请选择 " + expect + " 类模板"
+                + ("PERSON".equals(subjectType) ? "（如「医生签名证书」）" : "（如「公司通信证书」「医保设备通信」）"));
     }
 
     /**
@@ -967,32 +986,23 @@ public class CertApplicationService {
         } else if ("PERSON".equals(subjectType)) {
             system = caSystemService.firstIssuableForCompany(company);
         } else {
-            throw new IllegalArgumentException("设备/系统类证书必须指定目标业务系统（systemId）：证书须归属到公司下的具体系统");
-        }
-        if (!"PERSON".equals(subjectType)) {
-            caSystemService.requireIssuable(system);
+            throw new IllegalArgumentException("设备/系统类证书必须指定目标业务系统");
         }
         return system;
     }
 
     /**
-     * 证书用途以模板为准（模板是 profile 的唯一定义处），并校验目标系统已放开该用途。
+     * 证书用途以模板为准（模板是 profile 的唯一定义处）。
      * 存量模板未标注用途时按证书类型回退：CLIENT→人员签名，SERVER→设备通信。
-     *
-     * <p>人员签名证书不受系统用途白名单约束：人不是系统的附属物，系统只是台账归属；
-     * 设备/系统类证书才按系统的「允许用途」收口。</p>
      */
-    private String resolveUsage(CertTemplate tpl, CaSystem system, String subjectType) {
+    private String resolveUsage(CertTemplate tpl, String subjectType) {
         String usage = tpl.getCertUsage();
         if (usage == null || usage.isBlank()) {
             usage = "CLIENT".equalsIgnoreCase(tpl.getCertType())
                     ? com.csssl.enums.CertUsageEnum.PERSON_SIGN.getCode()
                     : com.csssl.enums.CertUsageEnum.DEVICE_COMM.getCode();
         }
-        if ("PERSON".equals(subjectType)) {
-            return com.csssl.enums.CertUsageEnum.fromCode(usage).getCode();
-        }
-        return caSystemService.checkUsage(system, usage);
+        return com.csssl.enums.CertUsageEnum.fromCode(usage).getCode();
     }
 
     private String text(JsonNode node, String field) {

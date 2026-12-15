@@ -7,7 +7,6 @@
           <el-icon><Stamp/></el-icon> 待我审批
           <el-tag size="small" type="warning" effect="light">{{ myPending.length }}</el-tag>
         </span>
-        <span class="todo-sub">二级CA重建申请需你（密钥保管人）审批，审批时填入本人持有的根私钥份额（秘钥片）</span>
       </div>
       <div v-for="t in myPending" :key="t.id" class="todo-row">
         <div class="todo-main">
@@ -29,7 +28,6 @@
           <el-icon><Finished/></el-icon> 待我执行
           <el-tag size="small" type="success" effect="light">{{ myExecutable.length }}</el-tag>
         </span>
-        <span class="todo-sub">以下申请已获 {{ thresholdHint }} 名保管人同意，可提交份额解封并重建二级CA</span>
       </div>
       <div v-for="t in myExecutable" :key="t.id" class="todo-row">
         <div class="todo-main">
@@ -114,7 +112,6 @@ const query = reactive({pageNo: 1, pageSize: DEFAULT_PAGE_SIZE})
 // 待办：待我审批 / 待我执行
 const myPending = ref([])
 const myExecutable = ref([])
-const thresholdHint = ref(3)
 
 const username = ref(localStorage.getItem('username') || '')
 
@@ -173,7 +170,6 @@ async function loadTodos() {
     const [pending, exec] = await Promise.all([pendingSubCaRebuild(), myExecutableSubCaRebuild()])
     myPending.value = pending.data || []
     myExecutable.value = exec.data || []
-    if (myPending.value[0]) thresholdHint.value = myPending.value[0].threshold || 3
   } catch (e) {
     // 非保管人/无待办时接口可能为空，忽略
   }
@@ -252,11 +248,6 @@ onMounted(() => {
   font-size: 15px;
   font-weight: 600;
   color: #303133;
-}
-
-.todo-sub {
-  font-size: 12px;
-  color: #909399;
 }
 
 .todo-row {

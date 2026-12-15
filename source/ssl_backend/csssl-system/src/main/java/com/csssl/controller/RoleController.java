@@ -296,7 +296,7 @@ public class RoleController {
         if (body.getStatus() != null && !body.getStatus().isBlank()) {
             int status = "0".equals(body.getStatus().trim()) || "false".equalsIgnoreCase(body.getStatus().trim()) ? 0 : 1;
             if (RoleCodeEnum.ADMIN.name().equals(role.getRoleCode()) && status == 0) {
-                throw new IllegalArgumentException("系统管理员角色不可停用（避免无人可管理角色与账号）");
+                throw new IllegalArgumentException("系统管理员角色不可停用");
             }
             if (role.getStatus() == null || role.getStatus() != status) {
                 changes.add("状态：" + (role.getStatus() == null ? "" : role.getStatus()) + "→" + status

@@ -113,8 +113,6 @@
 
     <!-- 保管人投票明细（重新指派保管人单） -->
     <el-dialog v-model="voteVisible" :close-on-click-modal="false" :title="`保管人投票明细：${voteTicket?.opNo || ''}`" width="680px">
-      <el-alert v-if="voteTicket" :closable="false" class="dialog-tip" show-icon type="info"
-                :title="`由该公司原 5 名密钥保管人投票，同意数须超过 3（≥${voteTicket.voteRequired ?? 4}）才执行，驳回达到 2 即否决，不经过公司审批员。当前：同意 ${voteTicket.agreeCount ?? 0} / 驳回 ${voteTicket.rejectCount ?? 0}`"/>
       <el-table :data="voteTicket?.votes || []" size="small" border>
         <el-table-column label="投票人" min-width="130">
           <template #default="{ row }">{{ row.voterRealName || row.voterUsername || '-' }}</template>
@@ -156,7 +154,7 @@
           / {{ opDetail?.requestedAt }}
         </el-descriptions-item>
         <template v-if="opDetail && opDetail.opType === 'REASSIGN_HOLDERS'">
-          <el-descriptions-item label="重新指派方式" :span="2">原 5 名密钥保管人投票（同意 &gt;3 即执行，不经过公司审批员）</el-descriptions-item>
+          <el-descriptions-item label="重新指派方式" :span="2">原 5 名密钥保管人投票</el-descriptions-item>
         </template>
         <template v-else>
           <el-descriptions-item label="被指派审批人">{{

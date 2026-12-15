@@ -123,11 +123,9 @@ public class CompanyController {
             row.setSystemName(s.getSystemName());
             row.setSystemCode(s.getSystemCode());
             row.setSystemType(s.getSystemType());
-            row.setAllowedUsages(s.getAllowedUsages());
             row.setDeployMode(s.getDeployMode());
             row.setDeployLocation(s.getDeployLocation());
             row.setCounterparty(s.getCounterparty());
-            row.setCertCount(s.getCertCount());
             ApiClientVO client = bySystem.remove(s.getSystemName());
             if (client != null) {
                 row.setAppId(client.getAppId());

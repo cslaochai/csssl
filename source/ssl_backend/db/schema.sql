@@ -1,6 +1,6 @@
 -- ============================================================
 -- csssl 全量建表脚本（75 张表）
--- 由 docs/01-初始化DDL/NN-模块（细分）.sql 合并生成于 2026-12-14 —— 本文件是产物，勿直接改；改结构请改源文件后重跑
+-- 由 docs/01-初始化DDL/NN-模块（细分）.sql 合并生成于 2026-12-15 —— 本文件是产物，勿直接改；改结构请改源文件后重跑
 -- source/ssl_backend/db/build-from-docs.sh
 -- ============================================================
 -- 用法：空库执行一遍即可；已存在表的库不会被覆盖，改结构请走 ALTER 或 reset 重建。
@@ -302,11 +302,9 @@ CREATE TABLE `ssl_ca_system` (
   `system_name` varchar(128) NOT NULL COMMENT '系统名称（= 证书主体 O；公司内唯一，禁止路径分隔符）',
   `system_code` varchar(64) DEFAULT NULL COMMENT '系统编码（公司内唯一，如 HIS/PACS/YB_FRONT）',
   `system_type` varchar(16) NOT NULL DEFAULT 'OTHER' COMMENT '类型：HIS-院内业务 INSURANCE-医保平台 PREPOSITORY-前置机 SETTLEMENT-结算 DEVICE-设备 OTHER-其他',
-  `allowed_usages` varchar(128) NOT NULL DEFAULT 'PERSON_SIGN,DEVICE_COMM,SERVER_TLS' COMMENT '允许的证书用途（逗号分隔）：PERSON_SIGN-人员签名 DEVICE_COMM-设备通信 SERVER_TLS-服务端TLS',
   `deploy_mode` varchar(16) DEFAULT NULL COMMENT '部署方式：LOCAL-本地 CLOUD-云上',
   `deploy_location` varchar(128) DEFAULT NULL COMMENT '部署位置（机房/云区域）',
   `counterparty` varchar(128) DEFAULT NULL COMMENT '对接方（如国家医疗保障信息平台）',
-  `external_issued` tinyint NOT NULL DEFAULT '0' COMMENT '证书是否由外部CA签发：1-外部签发（如医保前置机证书由国家医保统一PKI签发，本平台只登记台账与到期提醒，不得用本域SUB_CA签发） 0-本平台签发',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用',
   `description` varchar(500) DEFAULT NULL COMMENT '说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID',

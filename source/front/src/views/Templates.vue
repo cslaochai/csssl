@@ -43,14 +43,16 @@
         <el-table-column label="类型" width="100">
           <template #default="{ row }">{{ typeText(row.certType) }}</template>
         </el-table-column>
-        <el-table-column label="用途" width="110">
+        <el-table-column label="业务用途" width="110">
           <template #default="{ row }">{{ usageText(row.certUsage) }}</template>
         </el-table-column>
         <el-table-column label="算法" prop="algorithm" width="90"/>
         <el-table-column label="有效期(天)" prop="validityDays" width="110"/>
-        <el-table-column label="密钥用途（KeyUsage）" min-width="180" prop="keyUsage" show-overflow-tooltip/>
-        <el-table-column label="扩展用途（EKU）" prop="extKeyUsage" width="130">
-          <template #default="{ row }">{{ row.extKeyUsage || '-' }}</template>
+        <el-table-column label="密钥用途（KeyUsage）" min-width="260" show-overflow-tooltip>
+          <template #default="{ row }">{{ keyUsageText(row.keyUsage) }}</template>
+        </el-table-column>
+        <el-table-column label="扩展用途（EKU）" min-width="210" show-overflow-tooltip>
+          <template #default="{ row }">{{ ekuText(row.extKeyUsage) }}</template>
         </el-table-column>
         <el-table-column label="策略OID" min-width="170" prop="policyOid" show-overflow-tooltip/>
         <el-table-column label="内置" width="70">
@@ -116,7 +118,7 @@
             <el-radio-button value="SUB_CA">二级CA</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="证书用途">
+        <el-form-item label="业务用途">
           <el-select v-model="form.certUsage" clearable :disabled="form.certType === 'SUB_CA'"
                      placeholder="二级CA留空" style="width: 100%">
             <el-option label="人员签名（PERSON_SIGN）" value="PERSON_SIGN"/>
@@ -124,7 +126,6 @@
             <el-option label="服务端TLS（SERVER_TLS）" value="SERVER_TLS"/>
             <el-option label="其他（OTHER）" value="OTHER"/>
           </el-select>
-          <div class="cell-sub">用途决定证书进哪类台账、可被哪个业务系统使用；人员签名要求 CLIENT 类型。</div>
         </el-form-item>
         <el-form-item label="算法" required>
           <el-radio-group v-model="form.algorithm">
@@ -137,22 +138,14 @@
         </el-form-item>
         <el-form-item label="密钥用途（KeyUsage）" required>
           <el-select v-model="form.keyUsageList" multiple placeholder="选择密钥用途" style="width: 100%">
-            <el-option label="数字签名（digitalSignature）" value="digitalSignature"/>
-            <el-option label="不可否认（nonRepudiation）" value="nonRepudiation"/>
-            <el-option label="密钥加密（keyEncipherment）" value="keyEncipherment"/>
-            <el-option label="密钥协商（keyAgreement）" value="keyAgreement"/>
-            <el-option label="证书签名-CA（keyCertSign）" value="keyCertSign"/>
-            <el-option label="吊销列表签名-CA（cRLSign）" value="cRLSign"/>
+            <el-option v-for="u in KU_OPTIONS" :key="u.value" :label="u.label" :value="u.value"/>
           </el-select>
         </el-form-item>
         <el-form-item label="扩展用途（EKU，二级CA留空）">
           <el-select v-model="form.extKeyUsage" clearable filterable allow-create default-first-option
                      placeholder="扩展密钥用途" style="width: 100%">
-            <el-option label="服务端认证（serverAuth）" value="serverAuth"/>
-            <el-option label="客户端认证（clientAuth）" value="clientAuth"/>
-            <el-option label="文档签名（documentSigning）" value="documentSigning"/>
+            <el-option v-for="u in EKU_OPTIONS" :key="u.value" :label="u.label" :value="u.value"/>
           </el-select>
-          <div class="cell-sub">人员签名常配 clientAuth,documentSigning；设备/服务端配 serverAuth。多项用逗号分隔。</div>
         </el-form-item>
         <el-form-item label="策略OID">
           <el-input v-model="form.policyOid" placeholder="如 1.2.156.112562.2.2.15（SM2签名证书策略）"/>
@@ -179,11 +172,11 @@
           }}
         </el-descriptions-item>
         <el-descriptions-item label="证书类型">{{ detail ? typeText(detail.certType) : '' }}</el-descriptions-item>
-        <el-descriptions-item label="证书用途">{{ usageText(detail?.certUsage) }}</el-descriptions-item>
+        <el-descriptions-item label="业务用途">{{ usageText(detail?.certUsage) }}</el-descriptions-item>
         <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
         <el-descriptions-item label="有效期(天)">{{ detail?.validityDays }}</el-descriptions-item>
-        <el-descriptions-item label="密钥用途（KeyUsage）">{{ detail?.keyUsage || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="扩展用途（EKU）">{{ detail?.extKeyUsage || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="密钥用途（KeyUsage）">{{ keyUsageText(detail?.keyUsage) }}</el-descriptions-item>
+        <el-descriptions-item label="扩展用途（EKU）">{{ ekuText(detail?.extKeyUsage) }}</el-descriptions-item>
         <el-descriptions-item label="策略OID">{{ detail?.policyOid || '-' }}</el-descriptions-item>
         <el-descriptions-item label="内置模板">{{ detail?.builtin === 1 ? '是' : '否' }}</el-descriptions-item>
         <el-descriptions-item label="说明" :span="2">{{ detail?.description || '-' }}</el-descriptions-item>
@@ -229,12 +222,53 @@ const form = reactive({
   companyScope: 'GLOBAL', companyUscc: ''
 })
 
+// X.509 标准字段：页面统一显示「标准英文标识（中文释义）」，与证书里看到的写法一致
+const KU_LABELS = {
+  digitalSignature: '数字签名',
+  nonRepudiation: '不可否认',
+  keyEncipherment: '密钥加密',
+  dataEncipherment: '数据加密',
+  keyAgreement: '密钥协商',
+  keyCertSign: '签发下级证书',
+  cRLSign: '签发CRL',
+  encipherOnly: '仅加密',
+  decipherOnly: '仅解密'
+}
+const EKU_LABELS = {
+  serverAuth: '服务端认证',
+  clientAuth: '客户端认证',
+  codeSigning: '代码签名',
+  emailProtection: '邮件保护',
+  documentSigning: '文档签名',
+  timestamping: '时间戳',
+  ocspSigning: 'OCSP签名',
+  anyExtendedKeyUsage: '任意用途'
+}
+const KU_OPTIONS = ['digitalSignature', 'nonRepudiation', 'keyEncipherment', 'keyAgreement', 'keyCertSign', 'cRLSign']
+    .map(v => ({value: v, label: `${v} · ${KU_LABELS[v]}`}))
+const EKU_OPTIONS = ['serverAuth', 'clientAuth', 'documentSigning', 'emailProtection', 'codeSigning']
+    .map(v => ({value: v, label: `${v} · ${EKU_LABELS[v]}`}))
+
+function formatUsageCodes(csv, labels) {
+  return String(csv || '').split(',').map(s => s.trim()).filter(Boolean)
+      .map(c => (labels[c] ? `${c}（${labels[c]}）` : c))
+      .join('、')
+}
+
+function keyUsageText(csv) {
+  return formatUsageCodes(csv, KU_LABELS)
+}
+
+function ekuText(csv) {
+  return formatUsageCodes(csv, EKU_LABELS)
+}
+
 function typeText(t) {
   return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA'}[t] || t
 }
 
 function usageText(u) {
-  return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || '-'
+  return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || ''
 }
 
 function onRowDetail(row) {

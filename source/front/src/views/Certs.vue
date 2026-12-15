@@ -172,12 +172,8 @@
     </el-card>
 
     <!-- 挂起（发起操作单，待他人审批后执行） -->
-    <el-dialog v-model="suspendVisible" :close-on-click-modal="false" title="发起挂起操作单（GM/T 0034 §12.6，可解除）"
+    <el-dialog v-model="suspendVisible" :close-on-click-modal="false" title="发起挂起操作单"
                width="460px">
-      <p style="margin-bottom: 12px">
-        为证书 <b>{{ suspendTarget?.subjectCn }}</b> 发起挂起申请。提交后生成待审批操作单，
-        由持审批权限的其他人员批准后才实际执行（挂起期间进 CRL certificateHold、OCSP 返回 on-hold）。
-      </p>
       <el-form label-width="90px">
         <el-form-item label="原因">
           <el-select v-model="suspendReason" style="width: 100%">
@@ -204,15 +200,7 @@
     <!-- 更新 / 重签（发起操作单，待他人审批后执行） -->
     <el-dialog v-model="renewVisible"
                :close-on-click-modal="false"
-               :title="renewAction === 'renew' ? '发起证书更新操作单（GM/T 0034 §12.2）' : '发起密钥更新操作单（rekey，GM/T 0034 §12.2）'" width="500px">
-      <p style="margin-bottom: 12px">
-        {{
-          renewAction === 'renew'
-              ? `为证书 ${renewTarget?.subjectCn} 发起更新申请：批准后原证书吊销（SUPERSEDED），以其公钥重签新证书（私钥仍由持有方自持）。`
-              : `为证书 ${renewTarget?.subjectCn} 发起重签申请：批准后原证书吊销（SUPERSEDED），由 CA 生成新密钥对重签（仅限 CA 侧代持私钥的历史证书）。`
-        }}
-        提交后生成待审批操作单，由持审批权限的其他人员批准后才实际执行。
-      </p>
+               :title="renewAction === 'renew' ? '发起证书更新操作单' : '发起密钥更新操作单（rekey）'" width="500px">
       <el-form label-width="110px">
         <el-form-item label="新有效期(天)">
           <el-input-number v-model="renewDays" :max="36500" :min="1"/>
@@ -234,10 +222,6 @@
 
     <!-- 吊销（发起操作单，待他人审批后执行） -->
     <el-dialog v-model="revokeVisible" :close-on-click-modal="false" title="发起吊销操作单" width="460px">
-      <p style="margin-bottom: 12px">
-        为证书 <b>{{ revokeTarget?.subjectCn }}</b> 发起吊销申请。提交后生成待审批操作单，
-        由持审批权限的其他人员批准后才实际执行（吊销后立即失效并进入 CRL）。
-      </p>
       <el-form label-width="90px">
         <el-form-item label="吊销原因">
           <el-select v-model="revokeReason" style="width: 100%">
@@ -269,10 +253,6 @@
     <!-- 解除挂起（发起操作单，待他人审批后执行） -->
     <el-dialog v-model="unsuspendVisible" :close-on-click-modal="false" title="发起解除挂起操作单"
                width="460px">
-      <p style="margin-bottom: 12px">
-        为证书 <b>{{ unsuspendTarget?.subjectCn }}</b> 发起解除挂起申请。提交后生成待审批操作单，
-        由持审批权限的其他人员批准后才实际恢复为有效状态（并从 CRL 移除挂起条目）。
-      </p>
       <el-form label-width="90px">
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
@@ -340,6 +320,7 @@
         </div>
       </template>
     </el-dialog>
+
   </div>
 </template>
 
@@ -406,6 +387,7 @@ const opAssignee = ref(null)
 const opAssigneeOptions = ref([])
 const submitting = ref(false)
 const detailVisible = ref(false)
+
 const detail = ref(null)
 // 工号（DN 的 OU）只对院内签发的叶子证书有意义；SAN 是主机名校验口径，人员数字签名证书不展示
 const showEmployeeNo = computed(() => detail.value?.certSource !== 'IMPORTED'
@@ -682,7 +664,7 @@ function loadOpCandidates() {
 
 function requireOpAssignee() {
   if (!opAssignee.value) {
-    ElMessage.warning('请选择审批人（候选范围由流程节点配置决定）')
+    ElMessage.warning('请选择审批人')
     return false
   }
   return true
