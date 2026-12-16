@@ -19,6 +19,14 @@ data/
 # 冒烟测试产物目录（密钥/证书/签发态等运行时落盘，禁止入库）
 data-smoke/
 
+# 例外：演示环境把院内 CA 落盘真值随仓库走（根CA/SUB_CA/Shamir 份额/master.key/已签发医生证书），
+# 让新环境 clone 后 /admin/certs 台账与已签发证书可直接复现。
+# ⚠ master.key 与 shares-*.json 仅限演示/联调；生产仍由 SSL_STORE_DIR 指向共享存储单独发证，禁止复用。
+!source/ssl_backend/data/
+!source/ssl_backend/data/**
+# 证书目录里的整目录备份（*.bak-时间戳）属临时快照，不入库
+source/ssl_backend/data/certs/companies/*.bak-*/
+
 # ============ 内部调研 / 规划类文档：严禁入库 ============
 # 口径：开源项目不得出现任何第三方厂商名称；
 #       厂商调研、差距分析与建设规划均属内部资料，只留本地，不入库。

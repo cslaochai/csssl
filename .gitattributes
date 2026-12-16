@@ -1,0 +1,3 @@
+# 证书与密钥落盘文件按字节原样入库：不做换行转换、不做文本 diff。
+# 原因：PEM 头尾与 Base64 对 CRLF 敏感，Shamir 份额 JSON 需按写入时字节还原。
+source/ssl_backend/data/** -text
