@@ -83,10 +83,10 @@
           }}
         </el-descriptions-item>
         <el-descriptions-item label="操作类型">{{ detail ? actionText(detail.action) : '' }}</el-descriptions-item>
-        <el-descriptions-item label="对象">{{ detail?.target || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="来源IP">{{ detail?.ip || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="对象">{{ detail?.target || '' }}</el-descriptions-item>
+        <el-descriptions-item label="来源IP">{{ detail?.ip || '' }}</el-descriptions-item>
         <el-descriptions-item label="详情" :span="2">
-          <div class="mono-wrap">{{ detail?.detail || '-' }}</div>
+          <div class="mono-wrap">{{ detail?.detail || '' }}</div>
         </el-descriptions-item>
         <el-descriptions-item label="防篡改签名">
           <el-tag v-if="detail?.sign" size="small" type="success">已签名</el-tag>

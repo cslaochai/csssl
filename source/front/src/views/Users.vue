@@ -121,14 +121,14 @@
     <el-dialog v-model="detailVisible" :title="`账号详情：${detail?.username || ''}`" width="900px">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="账号">{{ detail?.username }}</el-descriptions-item>
-        <el-descriptions-item label="姓名">{{ detail?.realName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="姓名">{{ detail?.realName || '' }}</el-descriptions-item>
         <el-descriptions-item label="角色">{{ detail ? roleText(detail.roleCode) : '' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail?.status === 1 ? '启用' : '禁用' }}</el-descriptions-item>
         <el-descriptions-item label="最近登录">{{ detail?.lastLoginTime || '从未登录' }}</el-descriptions-item>
-        <el-descriptions-item label="最近登录IP">{{ detail?.lastLoginIp || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="最近登录IP">{{ detail?.lastLoginIp || '' }}</el-descriptions-item>
         <el-descriptions-item label="连续失败次数">{{ detail?.failedAttempts ?? 0 }}</el-descriptions-item>
-        <el-descriptions-item label="锁定至">{{ detail?.lockedUntil || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ detail?.createdAt || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="锁定至">{{ detail?.lockedUntil || '' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ detail?.createdAt || '' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
   </div>

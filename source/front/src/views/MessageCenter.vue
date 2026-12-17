@@ -72,7 +72,7 @@
         <el-table-column fixed="right" label="操作" width="100">
           <template #default="{ row }">
             <el-button v-if="row.readFlag === 0" link size="small" type="primary" @click="markRead(row)">标为已读</el-button>
-            <span v-else>-</span>
+            <span v-else></span>
           </template>
         </el-table-column>
       </el-table>

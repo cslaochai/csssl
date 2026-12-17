@@ -177,10 +177,10 @@
         <el-descriptions-item label="有效期(天)">{{ detail?.validityDays }}</el-descriptions-item>
         <el-descriptions-item label="密钥用途（KeyUsage）">{{ keyUsageText(detail?.keyUsage) }}</el-descriptions-item>
         <el-descriptions-item label="扩展用途（EKU）">{{ ekuText(detail?.extKeyUsage) }}</el-descriptions-item>
-        <el-descriptions-item label="策略OID">{{ detail?.policyOid || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="策略OID">{{ detail?.policyOid || '' }}</el-descriptions-item>
         <el-descriptions-item label="内置模板">{{ detail?.builtin === 1 ? '是' : '否' }}</el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">{{ detail?.description || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ detail?.createdAt || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="说明" :span="2">{{ detail?.description || '' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ detail?.createdAt || '' }}</el-descriptions-item>
       </el-descriptions>
       <div class="preview-title">按此模板签出的证书</div>
       <pre class="cert-preview">{{ certPreview }}</pre>

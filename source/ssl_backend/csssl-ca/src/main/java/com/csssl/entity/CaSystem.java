@@ -41,22 +41,23 @@ public class CaSystem extends AuditColumns {
     private String systemCode;
 
     /**
-     * 类型：HIS-院内业务 INSURANCE-医保平台 PREPOSITORY-前置机 SETTLEMENT-结算 DEVICE-设备 OTHER-其他
+     * 历史字段：早期按院内口径给系统打标签（HIS/医保/前置机…），对跨机构发证没有实质作用，
+     * 前端已不再录入与展示；存量值一律按 OTHER 兜底，读写保持兼容。
      */
     private String systemType;
 
     /**
-     * 部署方式：LOCAL-本地 CLOUD-云上
+     * 历史字段：部署方式（LOCAL-本地 CLOUD-云上）。纯台账备注，不参与签发与鉴权，前端已不再录入。
      */
     private String deployMode;
 
     /**
-     * 部署位置（机房/云区域）
+     * 历史字段：部署位置（机房/云区域）。同上，仅存量兼容。
      */
     private String deployLocation;
 
     /**
-     * 对接方（如 国家医疗保障信息平台）
+     * 历史字段：对接方。同上，仅存量兼容。
      */
     private String counterparty;
 

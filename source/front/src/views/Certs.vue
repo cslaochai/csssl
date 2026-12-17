@@ -11,7 +11,7 @@
           @click="applyStat(s)"
       >
         <span class="stat-label">{{ s.label }}</span>
-        <span class="stat-num">{{ s.value ?? '—' }}</span>
+        <span class="stat-num">{{ s.value ?? '' }}</span>
       </button>
     </div>
 
@@ -35,7 +35,7 @@
                        @change="handleSearch">
               <el-option label="根CA" value="ROOT"/>
               <el-option label="二级CA" value="SUB_CA"/>
-              <el-option label="服务端（系统/前置机）" value="SERVER"/>
+              <el-option label="服务端（系统间通信）" value="SERVER"/>
               <el-option label="客户端（人员签名）" value="CLIENT"/>
             </el-select>
           </el-form-item>
@@ -83,7 +83,7 @@
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="所属公司" min-width="175" show-overflow-tooltip>
           <template #default="{ row }">
-            <div class="cell-main">{{ row.companyName || row.ownerName || row.companyUscc || '—' }}</div>
+            <div class="cell-main">{{ row.companyName || row.ownerName || row.companyUscc || '' }}</div>
             <div class="cell-sub">{{ row.certSource === 'IMPORTED' ? '外部导入（对端证书）' : '本院签发' }}</div>
           </template>
         </el-table-column>
@@ -92,13 +92,13 @@
             <div class="cell-main">{{ row.subjectCn }}</div>
             <div :title="row.san ? 'SAN ' + row.san : (row.description || '')" class="cell-sub subject-sub">
               <span v-if="row.san" class="san-inline">SAN {{ row.san }}</span>
-              <span v-else>{{ row.description || '—' }}</span>
+              <span v-else>{{ row.description || '' }}</span>
             </div>
           </template>
         </el-table-column>
         <el-table-column label="归属系统" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
-            <div>{{ row.systemName || '—' }}</div>
+            <div>{{ row.systemName || '' }}</div>
             <div v-if="row.certUsage" class="cell-sub">{{ usageText(row.certUsage) }}</div>
           </template>
         </el-table-column>
@@ -185,7 +185,7 @@
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
             <el-option v-for="u in opAssigneeOptions" :key="u.id"
-                       :label="`${u.realName}（${u.roleName || u.roleCode || '—'}）`" :value="u.id"/>
+                       :label="u.realName + (u.roleName || u.roleCode ? '（' + (u.roleName || u.roleCode) + '）' : '')" :value="u.id"/>
           </el-select>
         </el-form-item>
       </el-form>
@@ -208,7 +208,7 @@
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
             <el-option v-for="u in opAssigneeOptions" :key="u.id"
-                       :label="`${u.realName}（${u.roleName || u.roleCode || '—'}）`" :value="u.id"/>
+                       :label="u.realName + (u.roleName || u.roleCode ? '（' + (u.roleName || u.roleCode) + '）' : '')" :value="u.id"/>
           </el-select>
         </el-form-item>
       </el-form>
@@ -238,7 +238,7 @@
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
             <el-option v-for="u in opAssigneeOptions" :key="u.id"
-                       :label="`${u.realName}（${u.roleName || u.roleCode || '—'}）`" :value="u.id"/>
+                       :label="u.realName + (u.roleName || u.roleCode ? '（' + (u.roleName || u.roleCode) + '）' : '')" :value="u.id"/>
           </el-select>
         </el-form-item>
       </el-form>
@@ -257,7 +257,7 @@
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
             <el-option v-for="u in opAssigneeOptions" :key="u.id"
-                       :label="`${u.realName}（${u.roleName || u.roleCode || '—'}）`" :value="u.id"/>
+                       :label="u.realName + (u.roleName || u.roleCode ? '（' + (u.roleName || u.roleCode) + '）' : '')" :value="u.id"/>
           </el-select>
         </el-form-item>
       </el-form>
@@ -277,18 +277,18 @@
           <el-descriptions-item label="主体CN">{{ detail?.subjectCn }}</el-descriptions-item>
           <el-descriptions-item label="类型">{{ detail ? typeText(detail.certType) : '' }}</el-descriptions-item>
           <el-descriptions-item label="状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
-          <el-descriptions-item label="所属公司">{{ detail?.companyName || detail?.ownerName || detail?.companyUscc || '—' }}
+          <el-descriptions-item label="所属公司">{{ detail?.companyName || detail?.ownerName || detail?.companyUscc || '' }}
           </el-descriptions-item>
           <el-descriptions-item label="证书来源">{{
               detail?.certSource === 'IMPORTED' ? '外部导入（对端证书，仅作信任锚）' : '本院签发'
             }}
           </el-descriptions-item>
-          <el-descriptions-item label="归属系统">{{ detail?.systemName || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="证书用途">{{ detail?.certUsage ? usageText(detail.certUsage) : '—' }}</el-descriptions-item>
+          <el-descriptions-item label="归属系统">{{ detail?.systemName || '' }}</el-descriptions-item>
+          <el-descriptions-item label="证书用途">{{ detail?.certUsage ? usageText(detail.certUsage) : '' }}</el-descriptions-item>
           <el-descriptions-item label="颁发CA">{{ detail?.issuerCn }}</el-descriptions-item>
           <el-descriptions-item label="算法">{{ detail?.algorithm }}</el-descriptions-item>
           <el-descriptions-item v-if="showEmployeeNo" label="员工编号">
-            <span class="mono-wrap">{{ detail?.employeeNo || '—' }}</span>
+            <span class="mono-wrap">{{ detail?.employeeNo || '' }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="有效期" :span="2">{{ detail?.validFrom }} ~ {{ detail?.validTo }}
           </el-descriptions-item>
@@ -400,7 +400,7 @@ const hasFilter = computed(() => !!(query.companyUscc || query.keyword || query.
     || query.certUsage || query.expiringDays))
 const emptyText = computed(() => hasFilter.value
     ? '暂无匹配的证书，换个类型或清空筛选试试'
-    : '还没有证书记录。人员签名证书（客户端）与系统/前置机通信证书（服务端）在 RA 申请审批通过后签发，签出后就会出现在这里')
+    : '还没有证书记录。人员签名证书（客户端）与系统间通信证书（服务端）在 RA 申请审批通过后签发，签出后就会出现在这里')
 
 function usageText(u) {
   return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || u || ''
@@ -423,7 +423,7 @@ function statusTag(s) {
 }
 
 function dateOnly(v) {
-  return v ? String(v).slice(0, 10) : '—'
+  return v ? String(v).slice(0, 10) : ''
 }
 
 // 到期口径：列表只显示日期，副行给「剩 N 天 / 已过期 N 天」，30 天内转橙、过期转红
@@ -441,7 +441,7 @@ function expiryText(row) {
     return at ? `已于 ${at} 吊销` : '已吊销'
   }
   const d = daysLeft(row?.validTo)
-  if (d === null) return '—'
+  if (d === null) return ''
   if (d < 0) return `已过期 ${Math.abs(d)} 天`
   if (d === 0) return '今日到期'
   return `剩 ${d} 天`
@@ -457,7 +457,7 @@ function expiryClass(row) {
 }
 
 function shortSerial(s) {
-  if (!s) return '—'
+  if (!s) return ''
   return s.length > 16 ? `${s.slice(0, 16)}…` : s
 }
 

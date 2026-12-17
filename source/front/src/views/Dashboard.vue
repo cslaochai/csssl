@@ -115,11 +115,11 @@ const STATUS_TEXT = {
 }
 
 function statusText(s) {
-  return STATUS_TEXT[s] || s || '—'
+  return STATUS_TEXT[s] || s || ''
 }
 
 function fmtDate(v) {
-  return v ? String(v).replace('T', ' ').slice(0, 10) : '—'
+  return v ? String(v).replace('T', ' ').slice(0, 10) : ''
 }
 
 const statCards = computed(() => [

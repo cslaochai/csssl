@@ -123,7 +123,7 @@ const fieldItems = [
 
 function displayValue(key) {
   const v = result.value?.[key]
-  if (v === null || v === undefined || v === '') return '-'
+  if (v === null || v === undefined || v === '') return ''
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 

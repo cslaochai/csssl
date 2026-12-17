@@ -52,7 +52,7 @@
         <el-table-column class-name="cell-mono" label="申请单号" prop="applyNo" show-overflow-tooltip width="180"/>
         <el-table-column label="申请人" min-width="140" prop="applicantName" show-overflow-tooltip/>
         <el-table-column label="所属公司" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ companyNames[row.companyUscc] || row.companyUscc || '-' }}</template>
+          <template #default="{ row }">{{ companyNames[row.companyUscc] || row.companyUscc || '' }}</template>
         </el-table-column>
         <el-table-column label="模板" width="100">
           <template #default="{ row }">{{ templateName(row.templateId) }}</template>
@@ -66,7 +66,7 @@
         </el-table-column>
         <el-table-column label="目标系统" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
-            <div>{{ row.systemName || '-' }}</div>
+            <div>{{ row.systemName || '' }}</div>
             <div v-if="row.certUsage" class="cell-sub">{{ usageText(row.certUsage) }}</div>
           </template>
         </el-table-column>
@@ -151,21 +151,21 @@
         </el-form-item>
         <el-form-item :label="isPersonSubject ? '姓名' : '申请人'" required>
           <el-input v-model="submitForm.applicantName"
-                    :placeholder="isPersonSubject ? '与 HIS 一致的员工姓名，将作为证书主体' : '提交这张申请的人'"/>
+                    :placeholder="isPersonSubject ? '公司人员台账里的姓名，将作为证书主体' : '提交这张申请的人'"/>
         </el-form-item>
         <el-form-item v-if="!isPersonSubject" label="设备/系统名称" required>
-          <el-input v-model="submitCn" placeholder="如 医保前置机 / his.yibao.local"/>
+          <el-input v-model="submitCn" placeholder="如 银行核心系统 / core.chai-bank.local"/>
         </el-form-item>
         <el-form-item :label="isPersonSubject ? '归属系统（可选）' : '目标系统'" :required="!isPersonSubject">
           <el-select v-model="submitForm.systemId" :placeholder="isPersonSubject ? '不挂系统也可提交' : '选择证书归属的业务系统'" style="width: 100%"
                      clearable :loading="systemLoading" @change="autoPickTemplate">
             <el-option v-for="s in issuableSystems" :key="s.id"
-                       :label="`${s.systemName}（${systemTypeText(s.systemType)}）`" :value="s.id"/>
+                       :label="s.systemName" :value="s.id"/>
           </el-select>
         </el-form-item>
         <el-form-item :label="isPersonSubject ? '工号' : '设备编号'" required>
           <el-input v-model="submitOu"
-                    :placeholder="isPersonSubject ? '必填，与 HIS 员工编号一致，公司内唯一' : '必填，设备序列号或系统编码，公司内唯一'"/>
+                    :placeholder="isPersonSubject ? '必填，公司内唯一的员工编号' : '必填，设备序列号或系统编码，公司内唯一'"/>
         </el-form-item>
         <el-form-item v-if="!isPersonSubject" label="访问地址（可选）">
           <el-input v-model="submitForm.san" placeholder="域名或 IP，多个用逗号分隔"/>
@@ -225,25 +225,25 @@
         <el-descriptions-item label="状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
         <el-descriptions-item label="申请人">{{ detail?.applicantName }}</el-descriptions-item>
         <el-descriptions-item label="所属公司">
-          {{ companyNames[detail?.companyUscc] || detail?.companyUscc || '-' }}
+          {{ companyNames[detail?.companyUscc] || detail?.companyUscc || '' }}
         </el-descriptions-item>
         <el-descriptions-item label="申请主体">{{ subjectTypeText(detail?.subjectType) }}</el-descriptions-item>
-        <el-descriptions-item label="主体标识">{{ detail?.subjectRef || detail?.employeeNo || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="目标系统">{{ detail?.systemName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="主体标识">{{ detail?.subjectRef || detail?.employeeNo || '' }}</el-descriptions-item>
+        <el-descriptions-item label="目标系统">{{ detail?.systemName || '' }}</el-descriptions-item>
         <el-descriptions-item label="证书用途">{{ usageText(detail?.certUsage) }}</el-descriptions-item>
         <el-descriptions-item label="证书模板">
           {{ detail ? templateName(detail.templateId) : '' }}
         </el-descriptions-item>
         <el-descriptions-item label="主体DN" :span="2">{{ detail?.subjectDn }}</el-descriptions-item>
-        <el-descriptions-item label="主体别名（SAN）" :span="2">{{ detail?.san || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="主体别名（SAN）" :span="2">{{ detail?.san || '' }}</el-descriptions-item>
         <el-descriptions-item label="公钥PEM" :span="2">
           <pre v-if="detail?.publicKeyPem" class="pem-block">{{ detail.publicKeyPem }}</pre>
-          <span v-else>-</span>
+          <span v-else></span>
         </el-descriptions-item>
         <el-descriptions-item label="签发证书">
-          {{ detail?.issuedCertId ? `#${detail.issuedCertId}（证书管理可查/下载）` : '-' }}
+          {{ detail?.issuedCertId ? `#${detail.issuedCertId}（证书管理可查/下载）` : '' }}
         </el-descriptions-item>
-        <el-descriptions-item label="用途说明">{{ detail?.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="用途说明">{{ detail?.description || '' }}</el-descriptions-item>
       </el-descriptions>
 
       <div class="trail-title">审批记录</div>
@@ -255,7 +255,7 @@
         </el-table-column>
         <el-table-column label="处理人" width="130">
           <template #default="{ row: t }">
-            {{ t.operatorRealName || '—' }}
+            {{ t.operatorRealName || '' }}
             <span v-if="t.operatorRole" class="trail-role">（{{ roleText(t.operatorRole) }}）</span>
           </template>
         </el-table-column>
@@ -267,7 +267,7 @@
         </el-table-column>
         <el-table-column label="意见/备注" min-width="180">
           <template #default="{ row: t }">
-            <span :class="{ 'trail-reject-text': t.step === 'REJECT' }">{{ t.comment || '—' }}</span>
+            <span :class="{ 'trail-reject-text': t.step === 'REJECT' }">{{ t.comment || '' }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -396,19 +396,11 @@ const dnPreview = computed(() => {
 // 所选公司下的业务系统（申请单必须归属到具体系统，证书才落得到台账）
 const companySystems = ref([])
 const systemLoading = ref(false)
-const SYSTEM_TYPES = {
-  HIS: '院内业务', INSURANCE: '医保平台', PREPOSITORY: '前置机',
-  SETTLEMENT: '结算', DEVICE: '设备', OTHER: '其他'
-}
-
-function systemTypeText(type) {
-  return SYSTEM_TYPES[type] || '其他'
-}
 
 const USAGE_TEXT = {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}
 
 function usageText(code) {
-  return code ? (USAGE_TEXT[code] || code) : '-'
+  return code ? (USAGE_TEXT[code] || code) : ''
 }
 
 async function loadCompanySystems(uscc) {

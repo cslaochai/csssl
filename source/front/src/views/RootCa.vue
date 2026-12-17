@@ -150,7 +150,7 @@ function rootKeyLabel(state) {
   if (state === 'SHARES') return '门限分持'
   if (state === 'MISSING') return '缺失'
   if (state === 'ONLINE') return '在线'
-  return '—'
+  return ''
 }
 
 async function load() {

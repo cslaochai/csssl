@@ -36,7 +36,7 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column class-name="cell-mono" label="统一社会信用代码" prop="uscc" show-overflow-tooltip width="200">
-          <template #default="{ row }">{{ row.uscc || '-' }}</template>
+          <template #default="{ row }">{{ row.uscc || '' }}</template>
         </el-table-column>
         <el-table-column label="公司名称" min-width="150" prop="companyName" show-overflow-tooltip>
           <template #default="{ row }">
@@ -47,7 +47,7 @@
           </template>
         </el-table-column>
         <el-table-column label="算法" prop="algorithm" width="100">
-          <template #default="{ row }">{{ row.algorithm || '-' }}</template>
+          <template #default="{ row }">{{ row.algorithm || '' }}</template>
         </el-table-column>
         <el-table-column label="公司状态" width="100">
           <template #default="{ row }">
@@ -59,7 +59,7 @@
             <el-tag v-if="row.rootKeyState" :type="rootKeyTag(row.rootKeyState)" size="small">
               {{ rootKeyText(row.rootKeyState) }}
             </el-tag>
-            <span v-else>-</span>
+            <span v-else></span>
           </template>
         </el-table-column>
         <el-table-column label="根CA有效期" width="350">
@@ -70,7 +70,7 @@
         </el-table-column>
         <el-table-column label="联系人" min-width="50">
           <template #default="{ row }">
-            {{ row.contact || '-' }}
+            {{ row.contact || '' }}
             <div v-if="row.contactPhone" class="cell-sub">{{ maskPhone(row.contactPhone) }}</div>
           </template>
         </el-table-column>
@@ -126,7 +126,7 @@
           <el-input v-model="form.companyName" placeholder="如 长沙麓康健康管理集团"/>
         </el-form-item>
         <el-form-item label="系统名称" prop="subjectO">
-          <el-input v-model="form.subjectO" maxlength="64" placeholder="如 HIS 生产核心（即证书主体 O，将创建该公司首个系统）"/>
+          <el-input v-model="form.subjectO" maxlength="64" placeholder="如 银行核心系统（即证书主体 O，将创建该公司首个系统）"/>
         </el-form-item>
         <el-form-item label="算法" prop="algorithm">
           <el-radio-group v-model="form.algorithm">
@@ -162,9 +162,6 @@
         <el-form-item label="联系方式" prop="contactPhone">
           <el-input v-model="form.contactPhone" maxlength="11" placeholder="11 位手机号，如 13800001234"/>
         </el-form-item>
-        <el-form-item label="说明">
-          <el-input v-model="form.description" :rows="2" placeholder="用途/边界说明，可选" type="textarea"/>
-        </el-form-item>
       </el-form>
       <template #footer>
         <div class="dialog-footer">
@@ -177,16 +174,16 @@
     <!-- 其他变更（暂停/恢复/关闭/重置接入密钥） -->
     <el-dialog v-model="opVisible" :close-on-click-modal="false" :title="opTitle" width="560px">
       <el-descriptions :column="2" border class="op-desc">
-        <el-descriptions-item label="目标公司" :span="2">{{ opTarget?.companyName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ opTarget?.uscc || '-' }}</span>
+        <el-descriptions-item label="目标公司" :span="2">{{ opTarget?.companyName || '' }}</el-descriptions-item>
+        <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ opTarget?.uscc || '' }}</span>
         </el-descriptions-item>
-        <el-descriptions-item label="当前状态">{{ opTarget ? statusText(opTarget.status) : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="当前状态">{{ opTarget ? statusText(opTarget.status) : '' }}</el-descriptions-item>
       </el-descriptions>
       <el-form class="op-form" label-width="90px">
         <el-form-item label="审批人" required>
           <el-select v-model="opAssignee" placeholder="从流程节点筛选出的审批人中选择" style="width: 100%">
             <el-option v-for="u in opAssigneeOptions" :key="u.id"
-                       :label="`${u.realName}（${u.roleName || u.roleCode || '—'}）`" :value="u.id"/>
+                       :label="u.realName + (u.roleName || u.roleCode ? '（' + (u.roleName || u.roleCode) + '）' : '')" :value="u.id"/>
           </el-select>
         </el-form-item>
         <el-form-item label="变更事由" required>
@@ -207,13 +204,13 @@
       <el-tabs v-model="detailTab">
         <el-tab-pane label="基本信息" name="basic">
           <el-descriptions :column="2" border>
-            <el-descriptions-item label="统一社会信用代码">{{ detail?.uscc || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="统一社会信用代码">{{ detail?.uscc || '' }}</el-descriptions-item>
             <el-descriptions-item label="公司名称">{{ detail?.companyName }}</el-descriptions-item>
-            <el-descriptions-item label="首个系统（主体O）">{{ detail?.subjectO || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="算法">{{ detail?.algorithm || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="首个系统（主体O）">{{ detail?.subjectO || '' }}</el-descriptions-item>
+            <el-descriptions-item label="算法">{{ detail?.algorithm || '' }}</el-descriptions-item>
             <el-descriptions-item label="公司状态">{{ detail ? statusText(detail.status) : '' }}</el-descriptions-item>
             <el-descriptions-item label="根密钥状态">{{
-                detail?.rootStatus ? rootKeyText(detail.rootStatus.rootKeyState) : '-'
+                detail?.rootStatus ? rootKeyText(detail.rootStatus.rootKeyState) : ''
               }}
             </el-descriptions-item>
             <el-descriptions-item label="根CA有效期" :span="2">{{
@@ -223,10 +220,9 @@
             <el-descriptions-item label="二级CA有效期（SUB_CA）" :span="2">
               {{ detail ? validity(detail.rootStatus?.subCaValidFrom, detail.rootStatus?.subCaValidTo) : '' }}
             </el-descriptions-item>
-            <el-descriptions-item label="联系人">{{ detail?.contact || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="联系人">{{ detail?.contact || '' }}</el-descriptions-item>
             <el-descriptions-item label="联系方式">{{ maskPhone(detail?.contactPhone) }}</el-descriptions-item>
-            <el-descriptions-item label="说明" :span="2">{{ detail?.description || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间">{{ detail?.createdAt || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ detail?.createdAt || '' }}</el-descriptions-item>
             <el-descriptions-item label="密钥保管人" :span="2">
               <template v-if="detail?.holders?.length">
                 <el-tag v-for="h in detail.holders" :key="h.shareIndex" size="small" style="margin-right: 6px">
@@ -245,18 +241,7 @@
                 <div v-if="row.systemCode" class="cell-sub">{{ row.systemCode }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="类型" width="120">
-              <template #default="{ row }">
-                <el-tag size="small" :type="SYSTEM_TYPE_TAG[row.systemType] || 'info'">{{ systemTypeText(row.systemType) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="部署 / 对接" min-width="200" show-overflow-tooltip>
-              <template #default="{ row }">
-                <div v-if="deployText(row)">{{ deployText(row) }}</div>
-                <div v-if="row.counterparty" class="cell-sub">对接：{{ row.counterparty }}</div>
-              </template>
-            </el-table-column>
-            <el-table-column class-name="cell-mono" label="接入凭证" min-width="240" show-overflow-tooltip>
+            <el-table-column class-name="cell-mono" label="接入ID（App ID）" min-width="240" show-overflow-tooltip>
               <template #default="{ row }">
                 <template v-if="row.appId">
                   <span>{{ row.appId }}</span>
@@ -298,10 +283,10 @@
     <!-- 重新指派密钥保管人（发起变更单：原 5 名保管人投票 >3 同意后执行，不直接绑定） -->
     <el-dialog v-model="reassignVisible" :close-on-click-modal="false" title="重新指派密钥保管人" width="680px">
       <el-descriptions :column="2" border class="op-desc">
-        <el-descriptions-item label="目标公司" :span="2">{{ reassignTarget?.companyName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ reassignTarget?.uscc || '-' }}</span>
+        <el-descriptions-item label="目标公司" :span="2">{{ reassignTarget?.companyName || '' }}</el-descriptions-item>
+        <el-descriptions-item label="统一社会信用代码"><span class="cell-mono">{{ reassignTarget?.uscc || '' }}</span>
         </el-descriptions-item>
-        <el-descriptions-item label="当前状态">{{ reassignTarget ? statusText(reassignTarget.status) : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="当前状态">{{ reassignTarget ? statusText(reassignTarget.status) : '' }}</el-descriptions-item>
       </el-descriptions>
       <el-form class="op-form" label-width="120px">
         <el-form-item label="新保管人(5人)" required>
@@ -333,7 +318,7 @@
       <el-alert
           :closable="false"
           show-icon
-          title="密钥仅展示一次，关闭后无法再次查看；请立即复制到 HIS 等外部系统的配置中。"
+          title="密钥仅展示一次，关闭后无法再次查看；请立即复制到各业务系统的配置中。"
           type="warning"
       />
       <el-descriptions v-if="cred" :column="2" border class="cred-desc">
@@ -346,8 +331,8 @@
           <el-button link size="small" type="primary" @click="onCopy(cred.secret)">复制</el-button>
         </el-descriptions-item>
         <el-descriptions-item label="绑定公司">{{ cred.companyName || cred.companyUscc }}</el-descriptions-item>
-        <el-descriptions-item label="密钥版本">{{ cred.secretVersion ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="所属系统">{{ cred.systemName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="密钥版本">{{ cred.secretVersion ?? '' }}</el-descriptions-item>
+        <el-descriptions-item label="所属系统">{{ cred.systemName || '' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <div class="dialog-footer">
@@ -378,7 +363,7 @@
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.appId" :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
-            <span v-else>-</span>
+            <span v-else></span>
           </template>
         </el-table-column>
         <el-table-column label="鉴权方式" width="150">
@@ -409,33 +394,13 @@
     <el-dialog v-model="systemCreateVisible" :close-on-click-modal="false" title="新增系统" width="620px">
       <el-form :model="systemForm" label-width="110px">
         <el-form-item label="系统名称" required>
-          <el-input v-model="systemForm.systemName" maxlength="64" placeholder="如 影像系统 PACS、医保前置机"/>
+          <el-input v-model="systemForm.systemName" maxlength="64" placeholder="如 银行核心系统、支付平台"/>
         </el-form-item>
         <el-form-item label="系统编码">
-          <el-input v-model="systemForm.systemCode" maxlength="64" placeholder="可选，如 HIS / PACS / YB_PREPO；留空自动生成"/>
-        </el-form-item>
-        <el-form-item label="系统类型">
-          <el-select v-model="systemForm.systemType" style="width: 100%">
-            <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="部署方式">
-          <el-radio-group v-model="systemForm.deployMode">
-            <el-radio value="LOCAL">本地</el-radio>
-            <el-radio value="CLOUD">云上</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="部署位置">
-          <el-input v-model="systemForm.deployLocation" maxlength="128" placeholder="可选，如 各定点医疗机构机房"/>
-        </el-form-item>
-        <el-form-item label="对接方">
-          <el-input v-model="systemForm.counterparty" maxlength="128" placeholder="可选，如 国家医疗保障信息平台"/>
+          <el-input v-model="systemForm.systemCode" maxlength="64" placeholder="可选，如 CORE / PAY；留空自动生成"/>
         </el-form-item>
         <el-form-item label="IP 白名单">
           <el-input v-model="systemForm.ipAllowlist" placeholder="可选，逗号分隔；留空表示不限制"/>
-        </el-form-item>
-        <el-form-item label="说明">
-          <el-input v-model="systemForm.description" maxlength="200" placeholder="可选"/>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -446,28 +411,11 @@
       </template>
     </el-dialog>
 
-    <!-- 系统设置：调整类型、部署信息与启停 -->
+    <!-- 系统设置：启停与基本信息 -->
     <el-dialog v-model="systemEditVisible" :close-on-click-modal="false" title="系统设置" width="560px">
       <el-form :model="systemEditForm" label-width="110px">
         <el-form-item label="系统名称">
           <el-input :model-value="systemEditForm.systemName" disabled/>
-        </el-form-item>
-        <el-form-item label="类型">
-          <el-select v-model="systemEditForm.systemType" style="width: 100%">
-            <el-option v-for="t in SYSTEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="部署方式">
-          <el-radio-group v-model="systemEditForm.deployMode">
-            <el-radio value="LOCAL">本地</el-radio>
-            <el-radio value="CLOUD">云上</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="部署位置">
-          <el-input v-model="systemEditForm.deployLocation" maxlength="128"/>
-        </el-form-item>
-        <el-form-item label="对接方">
-          <el-input v-model="systemEditForm.counterparty" maxlength="128"/>
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="systemEditForm.status" :active-value="1" :inactive-value="0"
@@ -613,45 +561,17 @@ const keyBindSubmitting = ref(false)
 const keyForm = reactive({id: null, systemName: '', signPublicKey: ''})
 
 // ===== 公司下的业务系统（证书归属单元）：系统名公司内唯一，与二级 CA 解耦 =====
-const SYSTEM_TYPES = [
-  {value: 'HIS', label: '院内业务系统'},
-  {value: 'INSURANCE', label: '医保平台'},
-  {value: 'PREPOSITORY', label: '前置机'},
-  {value: 'SETTLEMENT', label: '结算系统'},
-  {value: 'DEVICE', label: '设备/终端'},
-  {value: 'OTHER', label: '其他'}
-]
-const SYSTEM_TYPE_TAG = {
-  HIS: 'primary',
-  INSURANCE: 'success',
-  PREPOSITORY: 'warning',
-  SETTLEMENT: 'success',
-  DEVICE: 'info',
-  OTHER: 'info'
-}
 const systems = ref([])
 const systemCreateVisible = ref(false)
 const systemEditVisible = ref(false)
 const systemSubmitting = ref(false)
 const systemForm = reactive({
-  systemName: '', systemCode: '', systemType: 'OTHER',
-  deployMode: '', deployLocation: '', counterparty: '',
-  ipAllowlist: '', description: ''
+  systemName: '', systemCode: '',
+  ipAllowlist: ''
 })
 const systemEditForm = reactive({
-  id: null, systemName: '', systemType: 'OTHER',
-  deployMode: '', deployLocation: '', counterparty: '', status: 1
+  id: null, systemName: '', status: 1
 })
-
-function systemTypeText(type) {
-  return (SYSTEM_TYPES.find(t => t.value === type) || SYSTEM_TYPES[SYSTEM_TYPES.length - 1]).label
-}
-
-function deployText(row) {
-  const mode = row.deployMode === 'CLOUD' ? '云上' : (row.deployMode === 'LOCAL' ? '本地' : '')
-  const parts = [mode, row.deployLocation].filter(Boolean)
-  return parts.join(' · ')
-}
 
 // 系统为行、凭证为列：一个系统多套凭证时各占一行；尚无凭证的系统也要出现在列表里
 const systemRows = computed(() => {
@@ -677,7 +597,6 @@ const form = reactive({
   algorithm: 'SM2',
   contact: '',
   contactPhone: '',
-  description: '',
   shareHolders: []
 })
 
@@ -726,14 +645,14 @@ const rules = {
 
 // 联系人手机号展示掩码（列表/详情；完整号码只在登记时录入，不再回显）
 function maskPhone(v) {
-  if (!v) return '-'
+  if (!v) return ''
   const s = String(v)
   if (/^1[3-9]\d{9}$/.test(s)) return s.slice(0, 3) + '****' + s.slice(7)
   return s.length > 4 ? s.slice(0, 2) + '****' + s.slice(-2) : '****'
 }
 
 function statusText(s) {
-  return {ACTIVE: '启用', SUSPENDED: '已暂停', CLOSED: '已关闭'}[s] || s || '-'
+  return {ACTIVE: '启用', SUSPENDED: '已暂停', CLOSED: '已关闭'}[s] || s || ''
 }
 
 function statusTag(s) {
@@ -754,7 +673,7 @@ function rootKeyTag(s) {
 }
 
 function validity(from, to) {
-  if (!from && !to) return '-'
+  if (!from && !to) return ''
   return `${from || '?'} ~ ${to || '?'}`
 }
 
@@ -905,9 +824,8 @@ async function loadSystems() {
 
 function openCreateSystem() {
   Object.assign(systemForm, {
-    systemName: '', systemCode: '', systemType: 'OTHER',
-    deployMode: '', deployLocation: '', counterparty: '',
-    ipAllowlist: '', description: ''
+    systemName: '', systemCode: '',
+    ipAllowlist: ''
   })
   systemCreateVisible.value = true
 }
@@ -916,10 +834,6 @@ function openEditSystem(row) {
   Object.assign(systemEditForm, {
     id: row.systemId || row.id,
     systemName: row.systemName,
-    systemType: row.systemType || 'OTHER',
-    deployMode: row.deployMode || '',
-    deployLocation: row.deployLocation || '',
-    counterparty: row.counterparty || '',
     status: row.status === 0 ? 0 : 1
   })
   systemEditVisible.value = true
@@ -930,10 +844,6 @@ async function onUpdateSystem() {
   try {
     await updateSystem({
       id: systemEditForm.id,
-      systemType: systemEditForm.systemType,
-      deployMode: systemEditForm.deployMode || '',
-      deployLocation: systemEditForm.deployLocation.trim(),
-      counterparty: systemEditForm.counterparty.trim(),
       status: systemEditForm.status
     })
     systemEditVisible.value = false
@@ -960,12 +870,7 @@ async function onCreateSystem() {
     await createSystem({
       companyUscc: clientsTarget.value.uscc,
       systemName: name,
-      systemCode: systemForm.systemCode.trim() || null,
-      systemType: systemForm.systemType,
-      deployMode: systemForm.deployMode || '',
-      deployLocation: systemForm.deployLocation.trim(),
-      counterparty: systemForm.counterparty.trim(),
-      description: systemForm.description.trim() || null
+      systemCode: systemForm.systemCode.trim() || null
     })
     await loadSystems()
     const res = await createApiClient({
@@ -1103,7 +1008,6 @@ function openCreate() {
     algorithm: 'SM2',
     contact: '',
     contactPhone: '',
-    description: '',
     shareHolders: []
   })
   formRef.value?.clearValidate()
@@ -1121,7 +1025,6 @@ async function onCreate() {
       algorithm: form.algorithm,
       contact: form.contact,
       contactPhone: form.contactPhone,
-      description: form.description,
       shareHolders: form.shareHolders
     })
     createVisible.value = false

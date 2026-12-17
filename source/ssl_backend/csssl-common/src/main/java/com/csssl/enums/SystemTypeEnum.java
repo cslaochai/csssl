@@ -3,9 +3,9 @@ package com.csssl.enums;
 import lombok.Getter;
 
 /**
- * 业务系统类型：只用于分类展示与筛选，不决定签发链路。
+ * 业务系统类型：历史枚举，早期按院内口径给系统分类，对跨法人发证没有实质作用。
  *
- * <p>库表按 {@link #getCode()} 存字符串；未知值一律落到 OTHER，避免脏数据阻塞台账维护。</p>
+ * <p>前端已不再录入与展示，仅在落库时做一次归一化，保证存量脏值不阻塞台账维护；未知值一律落到 OTHER。</p>
  */
 @Getter
 public enum SystemTypeEnum {

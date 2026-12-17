@@ -161,8 +161,8 @@
             detail ? reasonText(detail.revokeReason) : ''
           }}
         </el-descriptions-item>
-        <el-descriptions-item label="吊销时间">{{ detail?.revokedAt || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="用途说明" :span="2">{{ detail?.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="吊销时间">{{ detail?.revokedAt || '' }}</el-descriptions-item>
+        <el-descriptions-item label="用途说明" :span="2">{{ detail?.description || '' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
   </div>

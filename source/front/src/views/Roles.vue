@@ -147,8 +147,8 @@
         <el-descriptions-item label="角色名称">{{ detail?.roleName }}</el-descriptions-item>
         <el-descriptions-item label="角色类型">{{ detail?.builtin === 1 ? '系统角色' : '自定义角色' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail?.status === 1 ? '启用' : '停用' }}</el-descriptions-item>
-        <el-descriptions-item label="职责说明" :span="2">{{ detail?.roleDesc || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间" :span="2">{{ detail?.createdAt || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="职责说明" :span="2">{{ detail?.roleDesc || '' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间" :span="2">{{ detail?.createdAt || '' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <div class="dialog-footer">

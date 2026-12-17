@@ -35,7 +35,7 @@
             <el-table-column label="摘要" min-width="220" prop="title" show-overflow-tooltip/>
             <el-table-column label="当前环节" min-width="140" prop="stepName"/>
             <el-table-column label="当前处理人" min-width="140">
-              <template #default="{ row }">{{ row.nextHandler || row.assigneeRealName || '—' }}</template>
+              <template #default="{ row }">{{ row.nextHandler || row.assigneeRealName || '' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
@@ -70,7 +70,7 @@
             <el-table-column label="摘要" min-width="220" prop="title" show-overflow-tooltip/>
             <el-table-column label="当前环节" min-width="140" prop="stepName"/>
             <el-table-column label="当前处理人" min-width="140">
-              <template #default="{ row }">{{ row.nextHandler || row.assigneeRealName || '—' }}</template>
+              <template #default="{ row }">{{ row.nextHandler || row.assigneeRealName || '' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
@@ -155,25 +155,25 @@
               <el-descriptions-item label="状态">{{ data.row.statusText }}</el-descriptions-item>
               <el-descriptions-item label="申请人">{{ d('applicantName') }}</el-descriptions-item>
               <el-descriptions-item label="所属公司">
-                {{ data.row.companyName || data.row.companyUscc || '-' }}
+                {{ data.row.companyName || data.row.companyUscc || '' }}
               </el-descriptions-item>
               <el-descriptions-item label="证书模板">
                 {{ data.row.templateCode || ('#' + d('templateId')) }}
               </el-descriptions-item>
               <el-descriptions-item label="主体DN" :span="2">{{ d('subjectDn') }}</el-descriptions-item>
-              <el-descriptions-item label="主体别名（SAN）" :span="2">{{ d('san') || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="主体别名（SAN）" :span="2">{{ d('san') || '' }}</el-descriptions-item>
               <el-descriptions-item v-if="d('publicKeyPem')" label="公钥PEM" :span="2">
                 <pre class="pem-block">{{ d('publicKeyPem') }}</pre>
               </el-descriptions-item>
-              <el-descriptions-item label="用途说明">{{ d('description') || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="用途说明">{{ d('description') || '' }}</el-descriptions-item>
               <el-descriptions-item label="来源渠道">
-                {{ data.row.externalChannel === 'API' ? 'HIS/外部系统接入' : '管理端WEB录入' }}
+                {{ data.row.externalChannel === 'API' ? '外部系统接入' : '管理端WEB录入' }}
               </el-descriptions-item>
               <el-descriptions-item label="签发证书">
-                {{ d('issuedCertId') ? `#${d('issuedCertId')}` : '-' }}
+                {{ d('issuedCertId') ? `#${d('issuedCertId')}` : '' }}
               </el-descriptions-item>
               <el-descriptions-item label="审批人/时间">
-                {{ d('reviewedByName') || '-' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
+                {{ d('reviewedByName') || '' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
               </el-descriptions-item>
               <el-descriptions-item v-if="d('reviewComment')" label="审批意见" :span="2">
                 {{ d('reviewComment') }}
@@ -188,19 +188,19 @@
               <el-descriptions-item label="操作类型">{{ data.row.opTypeText }}</el-descriptions-item>
               <el-descriptions-item label="证书主体">{{ d('certSubjectCn') }}</el-descriptions-item>
               <el-descriptions-item label="序列号" :span="2">
-                <span class="cell-mono">{{ d('certSerialHex') || '-' }}</span>
+                <span class="cell-mono">{{ d('certSerialHex') || '' }}</span>
               </el-descriptions-item>
               <el-descriptions-item label="所属公司">
-                {{ data.row.companyName || data.row.companyUscc || '-' }}
+                {{ data.row.companyName || data.row.companyUscc || '' }}
               </el-descriptions-item>
               <el-descriptions-item label="操作原因">{{ reasonText(d('reason')) }}</el-descriptions-item>
               <el-descriptions-item v-if="d('validityDays')" label="新有效期">{{ d('validityDays') }} 天</el-descriptions-item>
               <el-descriptions-item label="发起人/时间">
-                {{ d('requestedByName') || '-' }}<template v-if="d('requestedAt')"> / {{ d('requestedAt') }}</template>
+                {{ d('requestedByName') || '' }}<template v-if="d('requestedAt')"> / {{ d('requestedAt') }}</template>
               </el-descriptions-item>
               <el-descriptions-item label="被指派审批人">{{ d('assigneeRealName') || '未指派' }}</el-descriptions-item>
               <el-descriptions-item label="审批人/时间">
-                {{ d('reviewedByName') || '-' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
+                {{ d('reviewedByName') || '' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
               </el-descriptions-item>
               <el-descriptions-item v-if="d('reviewComment')" label="审批意见" :span="2">{{ d('reviewComment') }}</el-descriptions-item>
             </template>
@@ -212,18 +212,18 @@
               <el-descriptions-item label="状态">{{ data.row.statusText }}</el-descriptions-item>
               <el-descriptions-item label="变更类型">{{ data.row.opTypeText }}</el-descriptions-item>
               <el-descriptions-item label="目标公司">
-                {{ (d('companyUscc') || '-') + (d('companyName') ? ' ' + d('companyName') : '') }}
+                {{ (d('companyUscc') || '') + (d('companyName') ? ' ' + d('companyName') : '') }}
               </el-descriptions-item>
-              <el-descriptions-item label="变更事由" :span="2">{{ d('reason') || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="变更事由" :span="2">{{ d('reason') || '' }}</el-descriptions-item>
               <el-descriptions-item label="发起人/时间">
-                {{ d('requestedByName') || '-' }}<template v-if="d('requestedAt')"> / {{ d('requestedAt') }}</template>
+                {{ d('requestedByName') || '' }}<template v-if="d('requestedAt')"> / {{ d('requestedAt') }}</template>
               </el-descriptions-item>
               <el-descriptions-item v-if="d('opType') !== 'REASSIGN_HOLDERS'" label="被指派审批人">
                 {{ d('assigneeRealName') || '未指派' }}
               </el-descriptions-item>
               <el-descriptions-item v-else label="投票方式">原 5 名密钥保管人投票（同意 >3 即执行）</el-descriptions-item>
               <el-descriptions-item label="审批人/时间">
-                {{ d('reviewedByName') || '-' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
+                {{ d('reviewedByName') || '' }}<template v-if="d('reviewedAt')"> / {{ d('reviewedAt') }}</template>
               </el-descriptions-item>
               <el-descriptions-item v-if="d('reviewComment')" label="审批意见" :span="2">{{ d('reviewComment') }}</el-descriptions-item>
             </template>
@@ -302,7 +302,7 @@
             <el-table-column label="结果" width="90">
               <template #default="{ row }">
                 <el-tag :type="row.resultText === '通过' ? 'success' : (row.resultText === '驳回' ? 'danger' : 'info')" size="small">
-                  {{ row.resultText || row.result || '—' }}
+                  {{ row.resultText || row.result || '' }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -435,7 +435,7 @@
           :closable="false"
           show-icon
           style="margin-bottom: 12px"
-          title="密钥仅展示一次，关闭后无法再次查看；请立即复制到 HIS 等外部系统的配置中。"
+          title="密钥仅展示一次，关闭后无法再次查看；请立即复制到各业务系统的配置中。"
           type="warning"
       />
       <el-descriptions v-if="receipt" :column="2" border>
@@ -446,7 +446,7 @@
           <span class="cell-mono">{{ receipt.secret }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="绑定公司">{{ receipt.companyName || receipt.companyUscc }}</el-descriptions-item>
-        <el-descriptions-item label="密钥版本">{{ receipt.secretVersion ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="密钥版本">{{ receipt.secretVersion ?? '' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button type="primary" @click="receiptVisible = false">我已保存</el-button>

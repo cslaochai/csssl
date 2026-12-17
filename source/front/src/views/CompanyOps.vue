@@ -46,7 +46,7 @@
         </el-table-column>
         <el-table-column label="目标公司" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="cell-mono">{{ row.companyUscc || '-' }}</span>
+            <span class="cell-mono">{{ row.companyUscc || '' }}</span>
             <div v-if="row.companyName" class="cell-sub">{{ row.companyName }}</div>
           </template>
         </el-table-column>
@@ -62,7 +62,7 @@
               <span v-if="row.status === 'PENDING'">待投票：同意 {{ row.agreeCount ?? 0 }}/{{ row.voteRequired ?? 4 }} · 驳回 {{ row.rejectCount ?? 0 }}</span>
               <span v-else>{{ row.agreeCount ?? 0 }} 同意 / {{ row.rejectCount ?? 0 }} 驳回 · {{ statusText(row.status) }}</span>
             </template>
-            <span v-else>-</span>
+            <span v-else></span>
           </template>
         </el-table-column>
         <el-table-column label="发起人" min-width="150">
@@ -79,7 +79,7 @@
         </el-table-column>
         <el-table-column label="审批人" min-width="150">
           <template #default="{ row }">
-            {{ row.reviewedByName || '-' }}
+            {{ row.reviewedByName || '' }}
             <div class="cell-sub">{{ row.reviewedAt || '' }}</div>
           </template>
         </el-table-column>
@@ -115,7 +115,7 @@
     <el-dialog v-model="voteVisible" :close-on-click-modal="false" :title="`保管人投票明细：${voteTicket?.opNo || ''}`" width="680px">
       <el-table :data="voteTicket?.votes || []" size="small" border>
         <el-table-column label="投票人" min-width="130">
-          <template #default="{ row }">{{ row.voterRealName || row.voterUsername || '-' }}</template>
+          <template #default="{ row }">{{ row.voterRealName || row.voterUsername || '' }}</template>
         </el-table-column>
         <el-table-column label="决定" width="100">
           <template #default="{ row }">
@@ -125,7 +125,7 @@
           </template>
         </el-table-column>
         <el-table-column label="意见" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.comment || '-' }}</template>
+          <template #default="{ row }">{{ row.comment || '' }}</template>
         </el-table-column>
         <el-table-column label="投票时间" width="170" prop="votedAt"/>
       </el-table>
@@ -145,12 +145,12 @@
         <el-descriptions-item label="变更单号">{{ opDetail?.opNo }}</el-descriptions-item>
         <el-descriptions-item label="变更类型">{{ opDetail ? opTypeText(opDetail.opType) : '' }}</el-descriptions-item>
         <el-descriptions-item label="目标公司">{{
-            (opDetail?.companyUscc || '-') + (opDetail?.companyName ? ' ' + opDetail.companyName : '')
+            (opDetail?.companyUscc || '') + (opDetail?.companyName ? ' ' + opDetail.companyName : '')
           }}
         </el-descriptions-item>
-        <el-descriptions-item label="变更事由" :span="2">{{ opDetail?.reason || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="变更事由" :span="2">{{ opDetail?.reason || '' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ opDetail ? statusText(opDetail.status) : '' }}</el-descriptions-item>
-        <el-descriptions-item label="发起人/时间">{{ opDetail?.requestedByName || '-' }}
+        <el-descriptions-item label="发起人/时间">{{ opDetail?.requestedByName || '' }}
           / {{ opDetail?.requestedAt }}
         </el-descriptions-item>
         <template v-if="opDetail && opDetail.opType === 'REASSIGN_HOLDERS'">
@@ -162,10 +162,10 @@
             }}
           </el-descriptions-item>
         </template>
-        <el-descriptions-item label="审批人/时间">{{ opDetail?.reviewedByName || '-' }}
-          / {{ opDetail?.reviewedAt || '-' }}
+        <el-descriptions-item label="审批人/时间">{{ opDetail?.reviewedByName || '' }}
+          / {{ opDetail?.reviewedAt || '' }}
         </el-descriptions-item>
-        <el-descriptions-item label="审批意见" :span="2">{{ opDetail?.reviewComment || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="审批意见" :span="2">{{ opDetail?.reviewComment || '' }}</el-descriptions-item>
       </el-descriptions>
       <div class="trail-title">审批轨迹</div>
       <el-timeline v-if="opTrail.length" class="trail">
@@ -221,7 +221,7 @@ const query = reactive({pageNo: 1, pageSize: DEFAULT_PAGE_SIZE, status: '', opTy
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
 
 function opTypeText(t) {
-  return OP_TYPE_LABELS[t] || t || '-'
+  return OP_TYPE_LABELS[t] || t || ''
 }
 
 function opTypeTag(t) {
@@ -236,7 +236,7 @@ function opTypeTag(t) {
 }
 
 function statusText(s) {
-  return {PENDING: '待审批', EXECUTED: '已执行', REJECTED: '已驳回', CANCELLED: '已撤销'}[s] || s || '-'
+  return {PENDING: '待审批', EXECUTED: '已执行', REJECTED: '已驳回', CANCELLED: '已撤销'}[s] || s || ''
 }
 
 function statusTag(s) {
