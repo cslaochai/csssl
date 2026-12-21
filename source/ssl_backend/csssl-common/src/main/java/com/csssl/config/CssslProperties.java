@@ -169,11 +169,11 @@ public class CssslProperties {
     @Data
     public static class Sm2 {
         /**
-         * 16进制SM2私钥（64 hex字符）；留空则启动时临时生成一对（重启失效）
+         * 16进制SM2私钥（64 hex字符）；必填，缺失或格式非法直接启动失败
          */
         private String privateKey = "";
         /**
-         * 16进制SM2公钥（含04前缀，130 hex字符）；留空则从私钥推导
+         * 16进制SM2公钥（含04前缀，130 hex字符）；留空则从私钥推导，配了必须与私钥同源
          */
         private String publicKey = "";
     }
