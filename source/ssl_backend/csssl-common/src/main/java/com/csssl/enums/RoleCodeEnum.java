@@ -47,6 +47,8 @@ public enum RoleCodeEnum {
             PermissionCatalog.CERT_LIST, PermissionCatalog.CERT_DOWNLOAD,
             PermissionCatalog.USER_LIST, PermissionCatalog.AUDIT_VIEW,
             PermissionCatalog.CA_SHARE_VIEW,
+            // CA 证书是公开证书（不含私钥），只读巡检角色可下载用于信任链核对。
+            PermissionCatalog.CA_ROOT_DOWNLOAD, PermissionCatalog.CA_SUBCA_DOWNLOAD,
             PermissionCatalog.CA_SUBCA_REBUILD_VIEW,
             PermissionCatalog.APP_LIST_APPROVERS,
             PermissionCatalog.ROLE_UPDATE, PermissionCatalog.ROLE_PERM,

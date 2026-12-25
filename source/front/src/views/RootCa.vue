@@ -32,33 +32,40 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="SUB_CA状态" width="120">
+        <el-table-column label="二级CA状态" width="120">
           <template #default="{ row }">
-            <el-tag v-if="row.caStatus?.subCa" size="small" type="success">
-              {{ row.caStatus.subCa.status }}
+            <el-tag v-if="row.caStatus?.subCa" size="small" :type="certStatusTagType(row.caStatus.subCa.status)">
+              {{ certStatusText(row.caStatus.subCa.status) }}
             </el-tag>
             <span v-else class="cell-sub">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" align="right" fixed="right">
+        <el-table-column label="操作" width="240" align="right" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button
-                v-if="row.caStatus?.initialized"
+                v-for="a in visibleRowActions(row)"
+                :key="a.label"
+                :type="a.type || 'primary'"
                 size="small"
                 link
-                type="primary"
-                @click="onDownloadRoot(row)"
-            >导出根证书
+                @click="a.run()"
+            >{{ a.label }}
             </el-button>
-            <el-button
-                v-if="row.caStatus?.subCa"
-                size="small"
-                link
-                type="primary"
-                @click="onDownloadSubCa(row)"
-            >导出SUB_CA
-            </el-button>
+            <el-dropdown v-if="moreRowActions(row).length" trigger="click" @command="cmd => cmd.run()">
+              <el-button size="small" link type="primary">
+                更多
+                <el-icon class="el-icon--right">
+                  <ArrowDown/>
+                </el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="a in moreRowActions(row)" :key="a.label" :command="a">
+                    {{ a.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -88,20 +95,28 @@
                 <el-tag size="small">{{ detail.caStatus.algorithm }}</el-tag>
               </el-descriptions-item>
               <el-descriptions-item label="序列号" class-name="cell-mono">{{ detail.caStatus.serialHex }}</el-descriptions-item>
-              <el-descriptions-item label="状态">{{ detail.caStatus.status }}</el-descriptions-item>
+              <el-descriptions-item label="状态">
+                <el-tag size="small" :type="certStatusTagType(detail.caStatus.status)">
+                  {{ certStatusText(detail.caStatus.status) }}
+                </el-tag>
+              </el-descriptions-item>
               <el-descriptions-item label="生效时间">{{ detail.caStatus.validFrom }}</el-descriptions-item>
               <el-descriptions-item label="过期时间">{{ detail.caStatus.validTo }}</el-descriptions-item>
             </el-descriptions>
           </div>
           <div v-if="detail.caStatus.subCa" class="detail-section">
-            <div class="detail-title">服务签发二级CA（SUB_CA）</div>
+            <div class="detail-title">服务签发二级CA</div>
             <el-descriptions :column="2" border size="small">
               <el-descriptions-item label="证书CN">{{ detail.caStatus.subCa.cn }}</el-descriptions-item>
               <el-descriptions-item label="算法">
                 <el-tag size="small">{{ detail.caStatus.subCa.algorithm }}</el-tag>
               </el-descriptions-item>
               <el-descriptions-item label="序列号" class-name="cell-mono">{{ detail.caStatus.subCa.serialHex }}</el-descriptions-item>
-              <el-descriptions-item label="状态">{{ detail.caStatus.subCa.status }}</el-descriptions-item>
+              <el-descriptions-item label="状态">
+                <el-tag size="small" :type="certStatusTagType(detail.caStatus.subCa.status)">
+                  {{ certStatusText(detail.caStatus.subCa.status) }}
+                </el-tag>
+              </el-descriptions-item>
               <el-descriptions-item label="生效时间">{{ detail.caStatus.subCa.validFrom }}</el-descriptions-item>
               <el-descriptions-item label="过期时间">{{ detail.caStatus.subCa.validTo }}</el-descriptions-item>
             </el-descriptions>
@@ -116,9 +131,11 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Search, Refresh} from '@element-plus/icons-vue'
+import {ArrowDown, Search, Refresh} from '@element-plus/icons-vue'
 import {downloadRootCert, downloadSubCaCert, getCaStatus, listCompaniesCached} from '@/api/system'
 import {downloadText} from '@/lib/download'
+import {certStatusTagType, certStatusText} from '@/lib/certLabels'
+import {hasPerm} from '@/lib/perm'
 import {PAGE_SIZES, DEFAULT_PAGE_SIZE} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 
@@ -191,6 +208,28 @@ function handleReset() {
   load()
 }
 
+const ACTION_VISIBLE = 3
+
+function caActions(row) {
+  const actions = [{label: '详情', run: () => openDetail(row)}]
+  // 根证书和二级 CA 证书都是公开证书，可下载用于信任链分发；私钥不在此接口导出。
+  if (row.caStatus?.initialized && hasPerm('ca:root:download')) {
+    actions.push({label: '导出根证书', run: () => onDownloadRoot(row)})
+  }
+  if (row.caStatus?.subCa && hasPerm('ca:subca:download')) {
+    actions.push({label: '导出二级CA', run: () => onDownloadSubCa(row)})
+  }
+  return actions
+}
+
+function visibleRowActions(row) {
+  return caActions(row).slice(0, ACTION_VISIBLE)
+}
+
+function moreRowActions(row) {
+  return caActions(row).slice(ACTION_VISIBLE)
+}
+
 async function openDetail(row) {
   detailRow.value = row
   detail.value = {caStatus: row.caStatus}
@@ -205,7 +244,7 @@ async function onDownloadRoot(row) {
 async function onDownloadSubCa(row) {
   const pem = await downloadSubCaCert(row.uscc)
   downloadText(pem, `csssl-sub-ca-${row.uscc}.pem`)
-  ElMessage.success('SUB_CA证书已导出')
+  ElMessage.success('二级CA证书已导出')
 }
 
 onMounted(async () => {

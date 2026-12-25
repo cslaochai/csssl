@@ -499,6 +499,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES, toTotal} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {hasPerm} from '@/lib/perm'
 import {copyText} from '@/lib/clipboard'
+import {rootKeyStateTagType as rootKeyTag, rootKeyStateText as rootKeyText} from '@/lib/certLabels'
 
 const OP_TYPE_LABELS = {
   SUSPEND: '暂停公司',
@@ -657,19 +658,6 @@ function statusText(s) {
 
 function statusTag(s) {
   return {ACTIVE: 'success', SUSPENDED: 'warning', CLOSED: 'info'}[s] || 'info'
-}
-
-function rootKeyText(s) {
-  return {
-    ONLINE: 'ONLINE 在线',
-    SEALED: 'SEALED 封存',
-    THRESHOLD: 'THRESHOLD 门限分持',
-    SHARES: 'SHARES 门限分持'
-  }[s] || s
-}
-
-function rootKeyTag(s) {
-  return {ONLINE: 'success', SEALED: 'warning', THRESHOLD: 'primary', SHARES: 'primary'}[s] || 'info'
 }
 
 function validity(from, to) {

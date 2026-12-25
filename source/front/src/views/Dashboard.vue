@@ -99,6 +99,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import {getOverview, listCompaniesCached, pageApplications} from '@/api/system'
+import {certStatusText as statusText} from '@/lib/certLabels'
 import {toTotal} from '@/lib/pagination'
 
 const companyOptions = ref([])
@@ -106,17 +107,6 @@ const companyUscc = ref('')
 const overview = ref({})
 const root = ref({})
 const pending = ref(0)
-
-const STATUS_TEXT = {
-  VALID: '有效',
-  EXPIRED: '已过期',
-  REVOKED: '已吊销',
-  SUSPENDED: '已冻结'
-}
-
-function statusText(s) {
-  return STATUS_TEXT[s] || s || ''
-}
 
 function fmtDate(v) {
   return v ? String(v).replace('T', ' ').slice(0, 10) : ''

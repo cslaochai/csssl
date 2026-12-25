@@ -1,0 +1,29 @@
+table_name	table_type	estimated_rows	comment
+flow_definition	BASE TABLE	4	流程定义表
+flow_his_task	BASE TABLE	1818	历史任务记录表
+flow_instance	BASE TABLE	613	流程实例表
+flow_node	BASE TABLE	16	流程节点表
+flow_skip	BASE TABLE	12	节点跳转关联表
+flow_task	BASE TABLE	2418	待办任务表
+flow_user	BASE TABLE	2521	流程用户表
+ssl_api_client	BASE TABLE	4	外部系统 API 客户端（HIS 等；公司绑定+随机凭证）
+ssl_application_trail	BASE TABLE	3196	证书申请单审批轨迹（按步留痕）
+ssl_audit_log	BASE TABLE	3739	CA管理操作审计日志
+ssl_ca_cert	BASE TABLE	544	CA证书总账（根CA+签发证书）
+ssl_ca_company	BASE TABLE	4	CA公司注册表（多根CA域隔离）
+ssl_ca_subca_approval	BASE TABLE	0	二级CA重建申请单逐人审批记录（5 名保管人各投一票）
+ssl_ca_subca_ticket	BASE TABLE	0	二级CA重建申请单（3-of-5 保管人审批，批准后粘贴份额加载根私钥重建）
+ssl_ca_system	BASE TABLE	5	公司下的系统（证书域单元，每系统一张专属二级CA）
+ssl_cert_application	BASE TABLE	638	证书申请单（RA 提交-审核-签发）
+ssl_cert_op_ticket	BASE TABLE	6	证书操作审批单（吊销/挂起/更新/重签双人复核）
+ssl_cert_template	BASE TABLE	4	证书模板（GM/T 0034 §5.3.4）
+ssl_company_key_share	BASE TABLE	18	根私钥门限份额保管人绑定（5 份份额 × 5 名指定保管人）
+ssl_company_op_ticket	BASE TABLE	0	公司变更审批单（暂停/恢复/关闭/接入密钥重置双人复核；历史 CREATE 单可查）
+ssl_company_op_vote	BASE TABLE	0	公司变更单保管人投票（重新指派保管人原保管人投票）
+ssl_crl_state	BASE TABLE	1	CRL发布状态（多实例一致性，取代crl-state.json）
+ssl_key_vault	BASE TABLE	11	密钥保险库（私钥 SM4 密文落库，替代原 key.pem.enc 文件形态）
+ssl_message	BASE TABLE	2418	站内信/消息中心
+ssl_push_outbox	BASE TABLE	0	对外推送投递箱
+ssl_role_perm	BASE TABLE	157	角色-权限点授权（保存/读取双向与法定上限取交集）
+ssl_sys_role	BASE TABLE	12	管理角色档案（预置角色不可删，自定义角色可增删）
+ssl_sys_user	BASE TABLE	18	CA认证中心管理用户

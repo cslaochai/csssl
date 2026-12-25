@@ -59,14 +59,14 @@
           <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
             <el-table-column label="主体CN" min-width="180" prop="subjectCn" show-overflow-tooltip/>
             <el-table-column label="类型" width="90">
-              <template #default="{ row }">{{ row.certType }}</template>
+              <template #default="{ row }">{{ certTypeText(row.certType) }}</template>
             </el-table-column>
             <el-table-column class-name="cell-mono" label="序列号" min-width="160" prop="serialHex"
                              show-overflow-tooltip/>
             <el-table-column label="状态" width="90">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'REVOKED' ? 'danger' : 'warning'" size="small">
-                  {{ row.status === 'REVOKED' ? '已吊销' : '已挂起' }}
+                <el-tag :type="certStatusTagType(row.status)" size="small">
+                  {{ certStatusText(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -152,10 +152,11 @@
         <el-descriptions-item label="序列号"><span class="mono-wrap">{{ detail?.serialHex }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="主体CN">{{ detail?.subjectCn }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ detail?.certType }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{
-            detail?.status === 'REVOKED' ? '已吊销' : '已挂起'
-          }}
+        <el-descriptions-item label="类型">{{ certTypeText(detail?.certType) }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="certStatusTagType(detail?.status)" size="small">
+            {{ certStatusText(detail?.status) }}
+          </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="吊销原因">{{
             detail ? reasonText(detail.revokeReason) : ''
@@ -174,6 +175,7 @@ import {ElMessage} from 'element-plus'
 import {Download, Refresh, Search} from '@element-plus/icons-vue'
 import {downloadCrl, getCrlView, getDeltaCrl, listCompaniesCached, pageCrlRecords} from '@/api/system'
 import {downloadText} from '@/lib/download'
+import {certStatusTagType, certStatusText, certTypeText} from '@/lib/certLabels'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES, toTotal} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 
@@ -213,7 +215,8 @@ const reasonMap = {
 }
 
 function reasonText(r) {
-  return reasonMap[r] || r || '未指定'
+  if (!r) return '未指定'
+  return reasonMap[r] || '其他原因'
 }
 
 function onRowDetail(row) {

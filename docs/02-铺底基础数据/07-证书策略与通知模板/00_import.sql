@@ -1,6 +1,4 @@
--- 07-证书策略与通知模板   铺底导入（同域内表间无外键，顺序仅为阅读方便）
--- 用法：本目录下执行  mysql --default-character-set=utf8mb4 库名 < 00_import.sql
+-- 07-证书策略与通知模板
+-- 当前反向同步的 28 张表版本中没有 ssl_cert_policy / ssl_notify_template 表；
+-- 通知与策略文案暂由代码和配置维护，本目录暂无可导入种子。
 SET NAMES utf8mb4;
-
-SOURCE ./ssl_cert_policy.sql;
-SOURCE ./ssl_notify_template.sql;

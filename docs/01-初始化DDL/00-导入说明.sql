@@ -2,59 +2,29 @@
 -- csssl 初始化 DDL · 导入说明（本文件只有注释，执行无副作用）
 -- ============================================================
 -- 库：ssl_ca    引擎：InnoDB    字符集：utf8mb4 / utf8mb4_0900_ai_ci
--- 全库 75 张表，按业务域拆 14 个文件；无外键，文件内建表语句彼此独立。
+-- 当前基线以 2026-12-25 dev 库实际结构反向同步：28 张表，按业务域拆入 13 个文件；
+-- 08/13 等暂无独立表的模块保留编号占位。所有表无外键，文件内建表语句彼此独立。
 --
--- 一、建库（一次）
+-- 一、空库初始化（只建结构 + 基础种子）
 --   CREATE DATABASE ssl_ca DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+--   mysql ... ssl_ca < source/ssl_backend/db/schema.sql
+--   mysql ... ssl_ca < source/ssl_backend/db/data/init-dml.sql
+--   mysql ... ssl_ca < source/ssl_backend/db/init-key-admins.sql
 --
--- 二、建表：按文件名 01 → 13 顺序执行，单文件可重跑
---   mysql --default-character-set=utf8mb4 -h <host> -u <user> -p ssl_ca < 01-系统基础（...）.sql
+-- 二、完整 dev 演示快照（含公司、证书、申请、审批、消息、审计和密钥密文）
+--   快照位于 docs/02-铺底基础数据/09-dev整库快照/：schema.sql 与 data.sql。
+--   恢复入口：FULL_SNAPSHOT=1 bash source/ssl_backend/db/reset-dev-db.sh -y。
+--   导入会 DROP/重建同名表；ssl_key_vault 中的密文仍依赖原 store-dir/master.key，
+--   不能清空磁盘密钥目录，否则历史私钥无法解密。
 --
--- 三、铺底种子：进入 docs/02-铺底基础数据 下每个目录，按序号执行 00_import.sql
---   01-系统基础（角色·权限·账号）  →  02-证书模板  →  03-工作流（流程定义·节点·跳转）
---   →  04-系统参数  →  05-字典  →  06-菜单与权限点  →  07-证书策略与通知模板  →  08-定时任务
---   每个数据文件先 TRUNCATE 再 INSERT，可重复执行；表间无外键，顺序只为阅读方便。
+-- 三、基础种子范围
+--   ssl_sys_role / ssl_role_perm / ssl_cert_template /
+--   flow_definition / flow_node / flow_skip；
+--   平台账号 admin/keyman1~5 单独由 db/init-key-admins.sql 导入。
+--   当前 dev 库中的 17 个账号及全部业务数据只进入 09-dev整库快照，不进入普通种子。
+--   当前版本没有 ssl_sys_menu、ssl_sys_config、ssl_sys_dict_*、ssl_cert_policy、
+--   ssl_notify_template、ssl_scheduled_job 等表；对应 00_import.sql 仅保留说明，不再 SOURCE 不存在的文件。
 --
--- 四、要初始化的东西（按「谁负责造」分四类，对应 107 表清单的「初始化」列）
---
---   1) 种子数据：随建库一次性导入，人工维护，源在 docs/02-铺底基础数据
---      ssl_sys_role                11 条
---      ssl_role_perm              160 条
---      ssl_sys_user                 6 条
---      ssl_sys_menu                67 条
---      ssl_sys_config              26 条
---      ssl_sys_dict_type           10 条
---      ssl_sys_dict_item           51 条
---      ssl_cert_template            3 条
---      ssl_cert_policy              1 条
---      ssl_notify_template         12 条
---      ssl_scheduled_job            3 条
---      flow_definition              4 条
---      flow_node                   16 条
---      flow_skip                   12 条
---
---   2) 运行期自建：启动或创建公司时由代码生成，禁止手工 INSERT
---      根CA / SUB_CA 证书、5 份 Shamir 门限份额、TSA 与审计签名密钥、ssl_key_vault 密文条目、
---      接入方 AppKey/AppSecret、store-dir 下的 master.key（KEK）。换机或换目录等于换 KEK，旧密文即解不开。
---
---   3) 随业务产生：由业务动作与定时任务写入，不预置（申请单、证书、CRL/CRL 条目、OCSP/TSA 请求日志、
---      消息、审计哈希链、风险事件、接口调用与对账、工作流实例与待办、统计日报、任务执行记录、备份记录）
---
---   4) 不归 SQL 管：Redis 会话/限流键、网关路由与证书、反向代理 OCSP 缓存、容器环境变量 SSL_STORE_DIR
---
--- 五、模块与表数
---   01-系统基础（用户·角色·权限·菜单·参数·字典·附件）  →  10 张
---   02-机构与接入（公司·系统·人员·客户端·变更单）  →  8 张
---   03-证书申请（RA受理·审核·指派·材料·批量）  →  6 张
---   04-证书台账（证书·扩展·证书链·密钥·模板·策略）  →  7 张
---   05-证书生命周期（操作单·吊销·更新·到期）  →  4 张
---   06-CA与密钥（根CA·二级CA·门限·保险库·密码机）  →  9 张
---   07-吊销发布（CRL·OCSP）  →  4 张
---   08-时间戳（TSA）  →  3 张
---   09-审计与合规（哈希链·检查点·风险）  →  4 张
---   10-消息与通知（站内信·模板·发送）  →  3 张
---   11-接口与外联（推送·调用·对账）  →  5 张
---   12-工作流（定义·节点·实例·任务·待办）  →  8 张
---   13-统计与运维（日报·定时任务·备份）  →  4 张
---
--- 完整表清单见 docs/00-开发文档/107-数据库表清单.md；清库见 docs/03-运维脚本/01-清库重建（dev）.sql
+-- 四、运行期数据口径
+--   根CA/SUB_CA、门限份额、密钥保险库、申请单、证书、CRL 状态、审批实例、消息和审计
+--   都由真实业务或 dev 快照产生。完整快照仅用于演示环境复制，不应作为生产初始化脚本。

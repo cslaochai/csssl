@@ -339,6 +339,12 @@ import {
   submitCertOp
 } from '@/api/system'
 import {downloadBlob, downloadText} from '@/lib/download'
+import {
+  certStatusTagType as statusTag,
+  certStatusText as statusText,
+  certTypeTagType as typeTag,
+  certTypeText as typeText
+} from '@/lib/certLabels'
 import {hasPerm, permReady} from '@/lib/perm'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES, toTotal} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
@@ -404,22 +410,6 @@ const emptyText = computed(() => hasFilter.value
 
 function usageText(u) {
   return {PERSON_SIGN: '人员签名', DEVICE_COMM: '设备通信', SERVER_TLS: '服务端TLS', OTHER: '其他'}[u] || u || ''
-}
-
-function typeText(t) {
-  return {SERVER: '服务端', CLIENT: '客户端', SUB_CA: '二级CA', ROOT: '根CA'}[t] || t
-}
-
-function typeTag(t) {
-  return {SERVER: '', CLIENT: 'success', SUB_CA: 'warning', ROOT: 'danger'}[t] || ''
-}
-
-function statusText(s) {
-  return {VALID: '有效', REVOKED: '已吊销', FROZEN: '已挂起', EXPIRED: '已过期'}[s] || s
-}
-
-function statusTag(s) {
-  return {VALID: 'success', REVOKED: 'danger', FROZEN: 'warning', EXPIRED: 'info'}[s] || ''
 }
 
 function dateOnly(v) {

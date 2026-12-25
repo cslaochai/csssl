@@ -1,78 +1,54 @@
 -- ============================================================
--- csssl 清库重建（仅 dev）
+-- csssl 清业务数据（仅 dev）
 --
--- 做什么：清空全部业务表，保留铺底种子（角色/权限/账号/菜单/参数/字典/证书模板/策略/通知模板/定时任务/流程定义）。
--- 清完重启后端：DataInitializer 重建根CA + SUB_CA + 5 份门限份额；公司需手工新建。
--- 注意：① 清库前先备份库 + store-dir 下的 master.key（旧密文只认旧 KEK）；
---       ② 磁盘 store-dir 建议一并清空，残留旧根CA份额会让新公司拿到错份额；
---       ③ 只清业务数据、保留账号，用本脚本；连账号一起清，改用 DROP DATABASE 后重导 01-初始化DDL。
+-- 保留：
+--   1. ssl_sys_role / ssl_role_perm：角色与权限点；
+--   2. ssl_cert_template：内置证书模板；
+--   3. flow_definition / flow_node / flow_skip：流程定义；
+--   4. admin、keyman1~5 平台账号。
+--
+-- 清空：公司、系统、API 客户端、申请/审批/证书/操作单、CA 份额与密钥密文、
+--       CRL 状态、审计、消息、投递箱和工作流运行时。
+--
+-- 注意：
+--   ① 执行前备份数据库与 store-dir/master.key；
+--   ② 若清空了 ssl_key_vault，通常还应同步清空磁盘 store-dir，避免旧根 CA
+--      份额文件被“5 份齐全”判据误命中；需要磁盘清理时优先用 reset-dev-db.sh；
+--   ③ 连账号和基础种子一起重建，使用 db/reset.sql + schema.sql + init-dml.sql
+--      + init-key-admins.sql，或执行 reset-dev-db.sh。
 -- ============================================================
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS=0;
 
-TRUNCATE TABLE `ssl_sys_attachment`;
-TRUNCATE TABLE `ssl_user_session`;
-TRUNCATE TABLE `ssl_user_login_log`;
 TRUNCATE TABLE `ssl_ca_company`;
 TRUNCATE TABLE `ssl_ca_system`;
 TRUNCATE TABLE `ssl_api_client`;
 TRUNCATE TABLE `ssl_company_op_ticket`;
 TRUNCATE TABLE `ssl_company_op_vote`;
-TRUNCATE TABLE `ssl_employee`;
-TRUNCATE TABLE `ssl_company_member`;
-TRUNCATE TABLE `ssl_api_credential_history`;
+
 TRUNCATE TABLE `ssl_cert_application`;
 TRUNCATE TABLE `ssl_application_trail`;
-TRUNCATE TABLE `ssl_application_attachment`;
-TRUNCATE TABLE `ssl_application_urge`;
-TRUNCATE TABLE `ssl_application_batch`;
-TRUNCATE TABLE `ssl_application_assign_log`;
+
 TRUNCATE TABLE `ssl_ca_cert`;
-TRUNCATE TABLE `ssl_cert_extension`;
-TRUNCATE TABLE `ssl_cert_chain`;
-TRUNCATE TABLE `ssl_cert_key`;
-TRUNCATE TABLE `ssl_cert_download_log`;
 TRUNCATE TABLE `ssl_cert_op_ticket`;
-TRUNCATE TABLE `ssl_cert_revoke_record`;
-TRUNCATE TABLE `ssl_cert_renew_record`;
-TRUNCATE TABLE `ssl_cert_expire_task`;
+
+TRUNCATE TABLE `ssl_company_key_share`;
 TRUNCATE TABLE `ssl_ca_subca_ticket`;
 TRUNCATE TABLE `ssl_ca_subca_approval`;
-TRUNCATE TABLE `ssl_company_key_share`;
 TRUNCATE TABLE `ssl_key_vault`;
-TRUNCATE TABLE `ssl_ca_root`;
-TRUNCATE TABLE `ssl_key_rotation`;
-TRUNCATE TABLE `ssl_key_access_log`;
-TRUNCATE TABLE `ssl_crypto_device`;
-TRUNCATE TABLE `ssl_share_handover`;
 TRUNCATE TABLE `ssl_crl_state`;
-TRUNCATE TABLE `ssl_crl`;
-TRUNCATE TABLE `ssl_crl_entry`;
-TRUNCATE TABLE `ssl_ocsp_request_log`;
-TRUNCATE TABLE `ssl_tsa_config`;
-TRUNCATE TABLE `ssl_tsa_token`;
-TRUNCATE TABLE `ssl_tsa_request_log`;
+
 TRUNCATE TABLE `ssl_audit_log`;
-TRUNCATE TABLE `ssl_audit_checkpoint`;
-TRUNCATE TABLE `ssl_audit_export_task`;
-TRUNCATE TABLE `ssl_risk_event`;
 TRUNCATE TABLE `ssl_message`;
-TRUNCATE TABLE `ssl_notify_send_log`;
 TRUNCATE TABLE `ssl_push_outbox`;
-TRUNCATE TABLE `ssl_push_subscription`;
-TRUNCATE TABLE `ssl_api_call_log`;
-TRUNCATE TABLE `ssl_api_reconcile_task`;
-TRUNCATE TABLE `ssl_api_reconcile_detail`;
+
 TRUNCATE TABLE `flow_instance`;
 TRUNCATE TABLE `flow_task`;
 TRUNCATE TABLE `flow_his_task`;
 TRUNCATE TABLE `flow_user`;
-TRUNCATE TABLE `ssl_workflow_biz`;
-TRUNCATE TABLE `ssl_stat_daily`;
-TRUNCATE TABLE `ssl_job_run_log`;
-TRUNCATE TABLE `ssl_backup_record`;
 
--- 只保留平台级系统账号（admin / keyman1~5），业务用户全清
-DELETE FROM `ssl_sys_user` WHERE username NOT IN ('admin','keyman1','keyman2','keyman3','keyman4','keyman5');
+-- 只保留平台级系统账号（admin / keyman1~5），其余运行期账号清除。
+DELETE FROM `ssl_sys_user`
+WHERE `username` NOT IN ('admin', 'keyman1', 'keyman2', 'keyman3', 'keyman4', 'keyman5');
 
 SET FOREIGN_KEY_CHECKS=1;

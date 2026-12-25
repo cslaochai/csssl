@@ -28,10 +28,11 @@ emit_header() {
 }
 
 # ---------- schema.sql：13 个模块顺序拼接 ----------
+TABLE_COUNT=$(grep -h '^CREATE TABLE' "$DDL_DIR"/[0-9][0-9]-*.sql 2>/dev/null | wc -l | tr -d ' ')
 {
-  emit_header "全量建表脚本（75 张表）" "docs/01-初始化DDL/NN-模块（细分）.sql"
-  echo "-- 用法：空库执行一遍即可；已存在表的库不会被覆盖，改结构请走 ALTER 或 reset 重建。"
-  echo "-- 口径：无外键、无 DROP、无数据；文件内按「主表 → 明细表」排列。"
+  emit_header "全量建表脚本（${TABLE_COUNT} 张表）" "docs/01-初始化DDL/NN-模块（细分）.sql"
+  echo "-- 用法：空库执行一遍即可；模块文件内含 DROP TABLE，重复执行会重建表。"
+  echo "-- 口径：无外键、无种子数据；模块文件内含 DROP/CREATE，按「主表 → 明细表」排列。"
   echo ""
   echo "SET NAMES utf8mb4;"
   echo ""

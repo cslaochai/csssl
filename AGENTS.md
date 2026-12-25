@@ -78,11 +78,11 @@
 
 ## 清库重建（历史数据清零）
 
-- 库表结构**不自动建**（`sql.init=never`）。**源在 docs、入口在 db**：结构按业务域维护在 `docs/01-初始化DDL/NN-模块（细分）.sql`（13 个模块 / 75 张表），种子在 `docs/02-铺底基础数据/*/00_import.sql`（8 个目录：系统基础 / 证书模板 / 工作流 / 系统参数 / 字典 / 菜单与权限点 / 证书策略与通知模板 / 定时任务）；`source/ssl_backend/db/` 下的 `schema.sql`、`reset*.sql`、`data/init-dml.sql`、`init-key-admins.sql` 都是**产物**，由 `bash source/ssl_backend/db/build-from-docs.sh` 合并生成，**不要直接改**。`src/main/resources/db/` 不放任何脚本（maven resources 会把 `target/classes/db/` 整目录覆盖回 resources）。
-- **初始化内容按「谁负责造」分四类**：种子（14 张表，随建库导入）／运行期自建（根CA、SUB_CA、5 份份额、TSA 与审计签名密钥、KEK，禁止手工 INSERT）／随业务产生（申请单、证书、CRL、日志、审计、统计）／不归 SQL 管（Redis、网关、`SSL_STORE_DIR`）。清单见 `docs/01-初始化DDL/00-导入说明.sql` 第四节与 `107-数据库表清单.md` 的「初始化」列；新增枚举先落 `ssl_sys_dict_*`，不要在前后端各写一份硬编码。
+- 库表结构**不自动建**（`sql.init=never`）。**源在 docs、入口在 db**：当前基线以 dev 实际库和后端实体为准，共 **28 张表**，按 13 个编号模块维护在 `docs/01-初始化DDL/NN-模块（细分）.sql`（08/13 暂无独立表，仅占位）；普通种子在 `docs/02-铺底基础数据/01~03`（角色权限 / 证书模板 / 工作流定义），含业务流水和密钥密文的整库演示快照在 `docs/02-铺底基础数据/09-dev整库快照/`。`source/ssl_backend/db/` 下的 `schema.sql`、`reset*.sql`、`data/init-dml.sql`、`init-key-admins.sql` 都是**产物**，由 `bash source/ssl_backend/db/build-from-docs.sh` 合并生成，**不要直接改**。`src/main/resources/db/` 不放任何脚本（maven resources 会把 `target/classes/db/` 整目录覆盖回 resources）。
+- **初始化内容按「谁负责造」分四类**：普通种子（`ssl_sys_role`、`ssl_role_perm`、`ssl_cert_template`、`flow_definition/node/skip`，平台账号另走 `init-key-admins.sql`）／运行期自建（根CA、SUB_CA、5 份份额、TSA 与审计签名密钥、KEK，禁止手工 INSERT）／随业务产生（申请单、证书、CRL、日志、审计、消息、工作流运行时）／不归 SQL 管（Redis、网关、`SSL_STORE_DIR`）。需要复制现有演示环境时使用 09 整库快照，不用普通种子伪装业务数据。清单见 `docs/01-初始化DDL/00-导入说明.sql` 与 `107-数据库表清单.md`；当前没有 `ssl_sys_dict_*` 表，枚举展示文案由后端枚举和前端统一 label 映射负责，不要把 `VALID` 这类英文码直接显示到页面。
 - **首次建库**：`CREATE DATABASE ssl_ca ... utf8mb4_0900_ai_ci` → `mysql ... < db/schema.sql` → `db/data/init-dml.sql` → `db/init-key-admins.sql`。说明见 `source/ssl_backend/db/README.md`。
-- **一键重建（dev）**：`MYSQL_PWD=*** bash source/ssl_backend/db/reset-dev-db.sh -y` → 建库 → `reset.sql`（DROP 全部）→ `schema.sql` → 种子 → 清空 `store-dir`。只清业务数据用 `db/reset-keep-users.sql`（清 61 张业务表，保留 14 张种子表与平台账号）。
-- 表清单、模块分布与「现有 / 补齐」标注见 `docs/00-开发文档/107-数据库表清单.md`。
+- **一键重建（dev）**：`MYSQL_PWD=*** bash source/ssl_backend/db/reset-dev-db.sh -y` → 建库 → `reset.sql`（DROP 全部）→ `schema.sql` → 普通种子 → 平台账号 → 清空 `store-dir`。恢复现有演示库用 `FULL_SNAPSHOT=1` 分支：导入 `docs/02-铺底基础数据/09-dev整库快照/` 且**不清空 `store-dir`**，因为 `ssl_key_vault` 密文依赖原 KEK。只清业务数据用 `db/reset-keep-users.sql`（清 21 张运行/流水表并删除非平台账号，保留 6 张种子表与 admin/keyman1~5）。
+- 表清单、模块分布与初始化口径见 `docs/00-开发文档/107-数据库表清单.md`。旧规划中的菜单、参数、字典、通知模板、定时任务等表尚未在 dev 库和代码落地，不能写进可执行建表/种子流程。
 - ⚠️ **增量改造不再单列 alter 脚本**：2026-12-10 已把历史 alter（`sign_public_key`、`kek_id`、`push_outbox`）并入基线 DDL；改结构 = 改模块 `.sql` → 重跑 `build-from-docs.sh` → 同步 `107-数据库表清单.md`。
 - ⚠️ **清库前必须先备份**（库 + 磁盘 `master.key`）：
   - 备份库：导出为 SQL（结构+数据）即可回灌；但 `cert_pem` 等 PEM 文本含真实换行，回灌时 INSERT 语句**跨多行**，须累积到以 `);` 结尾才算一条。

@@ -1,15 +1,14 @@
--- 领域：02-机构与接入（公司·系统·人员·客户端·变更单）
--- 库：ssl_ca    表数：8（现有 5 + 补齐 3）
--- 说明：DDL 快照 —— 现有表取自 dev 库 SHOW CREATE TABLE（2026-12-10 导出，已去掉自增值），补齐表按业务补设；
---       无 DROP / 无数据 / 不含外键约束，建表语句彼此独立，按「主表 → 明细表」顺序排列。
--- 口径：① 6 个通用审计列（created_by_user_id / created_by_name / created_at / updated_by_user_id /
---       updated_by_name / updated_at）由 AuditMetaObjectHandler 自动填，业务代码不手工 set；
---       ② 人员一律 *_user_id + 真实姓名快照，登录账号只允许存在 ssl_sys_user；
---       ③ 公司域一律 company_uscc（default = 平台默认域）；④ 日志/流水类表不挂通用审计列（写入即事实，不再修改）。
+-- ============================================================
+-- csssl 初始化 DDL · 机构与接入（公司·系统·客户端·公司变更单）
+-- 由当前 dev 库 ssl_ca 实际表结构反向生成于 2026-12-25。
+-- 当前后端实体与该结构对齐；无外键，空库按模块顺序执行。
+-- ============================================================
+SET NAMES utf8mb4;
 
 -- ----------------------------
--- ssl_ca_company  CA公司注册表（多根CA域隔离）
+-- ssl_ca_company
 -- ----------------------------
+DROP TABLE IF EXISTS `ssl_ca_company`;
 CREATE TABLE `ssl_ca_company` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `uscc` varchar(18) NOT NULL COMMENT '统一社会信用代码（GB 32100）：公司唯一标识 + 登记唯一键',
@@ -30,20 +29,21 @@ CREATE TABLE `ssl_ca_company` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_uscc` (`uscc`),
   UNIQUE KEY `uk_subject_o` (`subject_o`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA公司注册表（多根CA域隔离）';
+) ENGINE=InnoDB AUTO_INCREMENT=2133084659716792323 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CA公司注册表（多根CA域隔离）';
 
 -- ----------------------------
--- ssl_ca_system  公司下的业务系统台账（证书归属单元；不再与二级CA一一绑定）
+-- ssl_ca_system
 -- ----------------------------
+DROP TABLE IF EXISTS `ssl_ca_system`;
 CREATE TABLE `ssl_ca_system` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `company_uscc` varchar(32) NOT NULL COMMENT '所属公司（统一社会信用代码）',
   `system_name` varchar(128) NOT NULL COMMENT '系统名称（= 证书主体 O；公司内唯一，禁止路径分隔符）',
-  `system_code` varchar(64) DEFAULT NULL COMMENT '系统编码（公司内唯一，如 HIS/PACS/YB_FRONT）',
-  `system_type` varchar(16) NOT NULL DEFAULT 'OTHER' COMMENT '类型：HIS-院内业务 INSURANCE-医保平台 PREPOSITORY-前置机 SETTLEMENT-结算 DEVICE-设备 OTHER-其他',
-  `deploy_mode` varchar(16) DEFAULT NULL COMMENT '部署方式：LOCAL-本地 CLOUD-云上',
-  `deploy_location` varchar(128) DEFAULT NULL COMMENT '部署位置（机房/云区域）',
-  `counterparty` varchar(128) DEFAULT NULL COMMENT '对接方（如国家医疗保障信息平台）',
+  `system_code` varchar(64) DEFAULT NULL COMMENT '系统编码（公司内唯一）',
+  `system_type` varchar(16) NOT NULL DEFAULT 'OTHER' COMMENT 'HIS/INSURANCE/PREPOSITORY/SETTLEMENT/DEVICE/OTHER',
+  `deploy_mode` varchar(16) DEFAULT NULL COMMENT 'LOCAL/CLOUD',
+  `deploy_location` varchar(128) DEFAULT NULL COMMENT '部署位置',
+  `counterparty` varchar(128) DEFAULT NULL COMMENT '对接方',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用',
   `description` varchar(500) DEFAULT NULL COMMENT '说明',
   `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID',
@@ -56,11 +56,12 @@ CREATE TABLE `ssl_ca_system` (
   UNIQUE KEY `uk_system_company_name` (`company_uscc`,`system_name`),
   UNIQUE KEY `uk_system_company_code` (`company_uscc`,`system_code`),
   KEY `idx_system_company` (`company_uscc`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的业务系统台账（证书归属单元；二级CA按公司域建一张，不随系统自动建）';
+) ENGINE=InnoDB AUTO_INCREMENT=2133084670127054854 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司下的系统（证书域单元，每系统一张专属二级CA）';
 
 -- ----------------------------
--- ssl_api_client  外部系统 API 客户端（HIS 等；公司绑定+随机凭证）
+-- ssl_api_client
 -- ----------------------------
+DROP TABLE IF EXISTS `ssl_api_client`;
 CREATE TABLE `ssl_api_client` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `app_id` varchar(64) NOT NULL COMMENT '随机客户端标识（app_+32位十六进制）',
@@ -84,11 +85,12 @@ CREATE TABLE `ssl_api_client` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_app_id` (`app_id`),
   KEY `idx_client_company` (`company_uscc`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='外部系统 API 客户端（HIS 等；公司绑定+随机凭证）';
+) ENGINE=InnoDB AUTO_INCREMENT=2133084670194163715 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='外部系统 API 客户端（HIS 等；公司绑定+随机凭证）';
 
 -- ----------------------------
--- ssl_company_op_ticket  公司变更审批单（暂停/恢复/关闭/接入密钥重置双人复核；历史 CREATE 单可查）
+-- ssl_company_op_ticket
 -- ----------------------------
+DROP TABLE IF EXISTS `ssl_company_op_ticket`;
 CREATE TABLE `ssl_company_op_ticket` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `op_no` varchar(32) NOT NULL COMMENT '变更单号（TO+时间戳+随机）',
@@ -136,8 +138,9 @@ CREATE TABLE `ssl_company_op_ticket` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司变更审批单（暂停/恢复/关闭/接入密钥重置双人复核；历史 CREATE 单可查）';
 
 -- ----------------------------
--- ssl_company_op_vote  公司变更单保管人投票（重新指派保管人原保管人投票）
+-- ssl_company_op_vote
 -- ----------------------------
+DROP TABLE IF EXISTS `ssl_company_op_vote`;
 CREATE TABLE `ssl_company_op_vote` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `ticket_id` bigint NOT NULL COMMENT '关联变更单 id',
@@ -156,88 +159,3 @@ CREATE TABLE `ssl_company_op_vote` (
   UNIQUE KEY `uk_op_vote_ticket_voter` (`ticket_id`,`voter_user_id`),
   KEY `idx_op_vote_ticket` (`ticket_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司变更单保管人投票（重新指派保管人原保管人投票）';
-
--- ----------------------------
--- ssl_employee  人员档案（证书主体的唯一来源：DN 里的 CN/OU 只从这里取，不从申请单自由文本拼）
--- ----------------------------
-CREATE TABLE `ssl_employee` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `company_uscc` varchar(32) NOT NULL COMMENT '所属公司（统一社会信用代码）',
-  `employee_no` varchar(64) NOT NULL COMMENT '工号（公司内唯一，证书主体 OU）',
-  `real_name` varchar(64) NOT NULL COMMENT '姓名（证书主体 CN）',
-  `dept_code` varchar(64) DEFAULT NULL COMMENT '科室编码（不进 DN，易变属性）',
-  `dept_name` varchar(128) DEFAULT NULL COMMENT '科室名称（快照）',
-  `post_name` varchar(64) DEFAULT NULL COMMENT '岗位/职务',
-  `title_name` varchar(64) DEFAULT NULL COMMENT '职称',
-  `id_card_type` varchar(16) DEFAULT NULL COMMENT '证件类型（居民身份证/护照）',
-  `id_card_no_masked` varchar(64) DEFAULT NULL COMMENT '证件号掩码（仅展示后四位，明文不落库）',
-  `phone` varchar(32) DEFAULT NULL COMMENT '手机号（展示做掩码）',
-  `email` varchar(128) DEFAULT NULL COMMENT '邮箱（证书到期提醒用）',
-  `sign_qualified` tinyint NOT NULL DEFAULT '0' COMMENT '1-具备电子签名资格（有在效签名证书且岗位达标） 0-无',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-在职 0-离职（离职即触发签名证书吊销）',
-  `source` tinyint NOT NULL DEFAULT '1' COMMENT '来源：1-手工建 2-HIS 同步',
-  `last_sync_at` datetime DEFAULT NULL COMMENT '最近同步时间（HIS 主数据为准）',
-  `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID（ssl_sys_user.id；同步写入为 NULL）',
-  `created_by_name` varchar(64) DEFAULT NULL COMMENT '创建人真实姓名（同步写「系统」）',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `updated_by_user_id` bigint DEFAULT NULL COMMENT '修改人ID（ssl_sys_user.id）',
-  `updated_by_name` varchar(64) DEFAULT NULL COMMENT '修改人真实姓名',
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_emp_company_no` (`company_uscc`,`employee_no`) COMMENT '同一公司工号唯一，证书主体不重复建',
-  KEY `idx_emp_name` (`company_uscc`,`real_name`) COMMENT '按姓名找人（发证查人）',
-  KEY `idx_emp_status` (`company_uscc`,`status`) COMMENT '离职清理/吊销批处理',
-  KEY `idx_emp_qualified` (`sign_qualified`,`status`) COMMENT '签名资格抽查'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人员档案（证书主体权威来源，工号为 OU 锚点）';
-
--- ----------------------------
--- ssl_company_member  公司成员（账号在公司域里的角色绑定；同一个人可跨公司兼岗）
--- ----------------------------
-CREATE TABLE `ssl_company_member` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `company_uscc` varchar(32) NOT NULL COMMENT '公司（统一社会信用代码）',
-  `user_id` bigint NOT NULL COMMENT '用户ID（ssl_sys_user.id）',
-  `real_name` varchar(64) DEFAULT NULL COMMENT '姓名快照',
-  `member_role` varchar(32) NOT NULL COMMENT '公司内角色：COMPANY_ADMIN/COMPANY_APPROVER/OPERATOR/APPROVER/KEY_ADMIN/AUDITOR',
-  `is_key_holder` tinyint NOT NULL DEFAULT '0' COMMENT '1-该公司根私钥份额保管人',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-在岗(可用) 0-已移除',
-  `joined_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '加入时间',
-  `left_at` datetime DEFAULT NULL COMMENT '移出时间',
-  `remark` varchar(200) DEFAULT NULL COMMENT '备注',
-  `created_by_user_id` bigint DEFAULT NULL COMMENT '创建人ID（ssl_sys_user.id）',
-  `created_by_name` varchar(64) DEFAULT NULL COMMENT '创建人真实姓名',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `updated_by_user_id` bigint DEFAULT NULL COMMENT '修改人ID（ssl_sys_user.id）',
-  `updated_by_name` varchar(64) DEFAULT NULL COMMENT '修改人真实姓名',
-  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_member_company_user` (`company_uscc`,`user_id`) COMMENT '一人在一公司只有一条成员记录',
-  KEY `idx_member_user` (`user_id`,`status`) COMMENT '登录后取「我能进哪些公司域」',
-  KEY `idx_member_role` (`company_uscc`,`member_role`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司成员与公司内角色绑定';
-
--- ----------------------------
--- ssl_api_credential_history  接入凭证轮换历史（密钥本体不落库，只留版本与指纹）
--- ----------------------------
-CREATE TABLE `ssl_api_credential_history` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `app_id` varchar(64) NOT NULL COMMENT '客户端标识（ssl_api_client.app_id）',
-  `company_uscc` varchar(32) NOT NULL COMMENT '所属公司',
-  `client_name` varchar(64) DEFAULT NULL COMMENT '客户端名称快照',
-  `secret_version` int NOT NULL COMMENT '密钥版本号（轮换后 +1，旧版本立即失效）',
-  `change_type` tinyint NOT NULL DEFAULT '1' COMMENT '1-初次发放 2-主动轮换 3-疑似泄露重置 4-停用作废',
-  `sign_type` varchar(16) DEFAULT NULL COMMENT '凭证形态：HMAC/SM2',
-  `sign_key_fingerprint` varchar(128) DEFAULT NULL COMMENT '签名公钥指纹（SM2 场景，用于核对是否本人密钥）',
-  `effective_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '生效时间',
-  `invalid_at` datetime DEFAULT NULL COMMENT '失效时间（NULL=当前有效）',
-  `operator_user_id` bigint DEFAULT NULL COMMENT '操作人ID（ssl_sys_user.id）',
-  `operator_name` varchar(64) DEFAULT NULL COMMENT '操作人姓名快照',
-  `ticket_id` bigint DEFAULT NULL COMMENT '关联变更单ID（ssl_company_op_ticket，RESET_CREDENTIAL 单）',
-  `remark` varchar(200) DEFAULT NULL COMMENT '变更说明',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cred_app_version` (`app_id`,`secret_version`),
-  KEY `idx_cred_company` (`company_uscc`,`effective_at`),
-  KEY `idx_cred_ticket` (`ticket_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='接入凭证轮换历史（只留版本与指纹，密钥明文永不落库；流水表不挂通用审计列）';
-
